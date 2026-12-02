@@ -43,10 +43,12 @@ class LauncherActivity : AppCompatActivity() {
         val chkVibrate = findViewById<CheckBox>(R.id.chk_vibrate)
         val chkTouchpads = findViewById<CheckBox>(R.id.chk_touchpads)
         val seekOpacity = findViewById<SeekBar>(R.id.seek_opacity)
+        val seekScale = findViewById<SeekBar>(R.id.seek_scale)
 
         chkVibrate.isChecked = prefs.getBoolean("vibrate", true)
         chkTouchpads.isChecked = prefs.getBoolean("show_touchpads", true)
-        seekOpacity.progress = prefs.getInt("opacity", 60)
+        seekOpacity.progress = prefs.getInt("opacity", 75)
+        seekScale.progress = prefs.getInt("btn_scale", 30)
         selectedBiosPath = prefs.getString("bios_path", "") ?: ""
         selectedSystemPath = prefs.getString("system_path", "") ?: ""
         selectedGamePath = prefs.getString("game_path", "") ?: ""
@@ -60,7 +62,7 @@ class LauncherActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btn_select_game).setOnClickListener {
-            openBuiltInFileBrowser(Environment.getExternalStorageDirectory(), "Selecciona Juego (.chd / .bin / .iso / .cue)") { file ->
+            openBuiltInFileBrowser(Environment.getExternalStorageDirectory(), "Selecciona Juego (.chd / .bin / .iso)") { file ->
                 selectedGamePath = file.absolutePath
                 updateStatusText()
             }
@@ -77,7 +79,7 @@ class LauncherActivity : AppCompatActivity() {
             val developerName = "Agustin Dimas"
             AlertDialog.Builder(this)
                 .setTitle("Acerca del Desarrollador")
-                .setMessage("Xperia Play Emulator v1.0\n\nDesarrollador:\n$developerName\n\nMotor gráfico y controles nativos en Kotlin & C++.")
+                .setMessage("Xperia Play Emulator v1.0\n\nDesarrollador:\n$developerName\n\nMotor gráfico, audio OpenSL ES y controles nativos en Kotlin & C++.")
                 .setPositiveButton("Cerrar", null)
                 .show()
         }
@@ -87,6 +89,7 @@ class LauncherActivity : AppCompatActivity() {
                 .putBoolean("vibrate", chkVibrate.isChecked)
                 .putBoolean("show_touchpads", chkTouchpads.isChecked)
                 .putInt("opacity", seekOpacity.progress.coerceAtLeast(15))
+                .putInt("btn_scale", seekScale.progress)
                 .putString("bios_path", selectedBiosPath)
                 .putString("system_path", selectedSystemPath)
                 .putString("game_path", selectedGamePath)
@@ -106,10 +109,8 @@ class LauncherActivity : AppCompatActivity() {
             requestAllStoragePermissions()
             return
         }
-
         val rawList = dir.listFiles()?.filter { !it.name.startsWith(".") } ?: emptyList()
         val sorted = rawList.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
-
         val items = mutableListOf<String>()
         val targets = mutableListOf<File?>()
 
@@ -117,7 +118,6 @@ class LauncherActivity : AppCompatActivity() {
             items.add("⬅ .. (Carpeta anterior)")
             targets.add(dir.parentFile)
         }
-
         for (f in sorted) {
             if (f.isDirectory) {
                 items.add("📁 ${f.name}/")
@@ -128,32 +128,24 @@ class LauncherActivity : AppCompatActivity() {
                 targets.add(f)
             }
         }
-
         if (items.isEmpty()) {
-            Toast.makeText(this, "Carpeta vacía o sin permisos de lectura", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Carpeta vacía", Toast.LENGTH_SHORT).show()
             return
         }
-
         AlertDialog.Builder(this)
             .setTitle("$title\n${dir.name}/")
             .setItems(items.toTypedArray()) { _, which ->
                 val chosen = targets[which] ?: return@setItems
-                if (chosen.isDirectory) {
-                    openBuiltInFileBrowser(chosen, title, onFileChosen)
-                } else {
-                    onFileChosen(chosen)
-                }
+                if (chosen.isDirectory) openBuiltInFileBrowser(chosen, title, onFileChosen)
+                else onFileChosen(chosen)
             }
             .setNegativeButton("Cancelar", null)
             .show()
     }
 
     private fun hasStoragePermission(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            Environment.isExternalStorageManager()
-        } else {
-            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        }
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager()
+        else ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun requestAllStoragePermissions() {
@@ -161,13 +153,10 @@ class LauncherActivity : AppCompatActivity() {
             if (!Environment.isExternalStorageManager()) {
                 AlertDialog.Builder(this)
                     .setTitle("Permiso Requerido")
-                    .setMessage("Toca 'Permitir' y activa el interruptor para que el emulador lea tus carpetas directamente.")
+                    .setMessage("Activa el acceso a todos los archivos para leer tus carpetas directamente.")
                     .setPositiveButton("Permitir") { _, _ ->
                         try {
-                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                                data = Uri.parse("package:$packageName")
-                            }
-                            startActivity(intent)
+                            startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
                         } catch (_: Exception) {
                             startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                         }
@@ -175,10 +164,8 @@ class LauncherActivity : AppCompatActivity() {
                     .setNegativeButton("Luego", null)
                     .show()
             }
-        } else {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 101)
-            }
+        } else if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 101)
         }
     }
 
