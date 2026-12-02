@@ -1,6 +1,5 @@
-```xml
 <?xml version="1.0" encoding="utf-8"?>
-<RelativeLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<RelativeLayout xmlns:android="http://android.com"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#061938">
@@ -11,13 +10,11 @@
         android:layout_height="match_parent"
         android:layout_centerInParent="true" />
 
-    <!-- Superposición táctil única estilo PPSSPP (sin cajas invisibles) -->
     <com.tuempresa.xperiaplayemu.GamepadOverlayView
         android:id="@+id/gamepad_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <!-- Pantalla de carga elegante -->
     <LinearLayout
         android:id="@+id/loading_box"
         android:layout_width="wrap_content"
@@ -44,7 +41,6 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Panel flotante del Editor en vivo -->
     <LinearLayout
         android:id="@+id/edit_panel"
         android:layout_width="wrap_content"
