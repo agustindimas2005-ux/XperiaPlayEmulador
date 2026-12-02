@@ -2,6 +2,7 @@ package com.tuempresa.xperiaplayemu
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +16,7 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.widget.Button
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -30,13 +32,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     external fun startEmulatorCore(surface: Surface, romPath: String, coreLibPath: String, saveDir: String)
+    external fun getCoreStatus(): String
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(padId: Int, x: Float, y: Float, isTouching: Boolean)
     external fun sendScreenTouch(x: Float, y: Float, action: Int)
     external fun stopEmulatorCore()
 
+    private lateinit var txtOverlay: TextView
     private var vibrateEnabled = true
     private var buttonAlpha = 0.6f
+    private var biosUri = ""
     private var systemUri = ""
     private var gameUri = ""
 
@@ -45,11 +50,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         hideSystemBars()
         setContentView(R.layout.activity_main)
 
+        txtOverlay = findViewById(R.id.txt_emu_overlay)
         val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
         vibrateEnabled = prefs.getBoolean("vibrate", true)
         buttonAlpha = prefs.getInt("opacity", 60) / 100f
         val showTouchpads = prefs.getBoolean("show_touchpads", true)
 
+        biosUri = intent.getStringExtra("BIOS_URI") ?: ""
         systemUri = intent.getStringExtra("SYSTEM_URI") ?: ""
         gameUri = intent.getStringExtra("GAME_URI") ?: ""
 
@@ -72,14 +79,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         return name
     }
 
-    private fun prepareRomFile(uriString: String): String {
+    private fun copyUriToFile(uriString: String, targetName: String): String {
         if (uriString.isEmpty()) return ""
         return try {
             val uri = Uri.parse(uriString)
-            val originalName = getFileName(uri)
-            val destFile = File(filesDir, originalName)
-            // Limpiar ROMs anteriores para no llenar el almacenamiento
-            filesDir.listFiles()?.forEach { if (it.name != originalName && it.isFile) it.delete() }
+            val destFile = File(filesDir, targetName)
             contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)
@@ -119,21 +123,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     @SuppressLint("ClickableViewAccessibility")
     private fun setupVirtualControls() {
         val buttonMap = mapOf(
-            R.id.btn_up to 4,
-            R.id.btn_down to 5,
-            R.id.btn_left to 6,
-            R.id.btn_right to 7,
-            R.id.btn_cross to 0,
-            R.id.btn_circle to 8,
-            R.id.btn_square to 1,
-            R.id.btn_triangle to 9,
-            R.id.btn_l to 10,
-            R.id.btn_r to 11,
-            R.id.btn_select to 2,
-            R.id.btn_start to 3,
-            R.id.btn_back to 12,
-            R.id.btn_home to 13,
-            R.id.btn_menu to 14
+            R.id.btn_up to 4, R.id.btn_down to 5, R.id.btn_left to 6, R.id.btn_right to 7,
+            R.id.btn_cross to 0, R.id.btn_circle to 8, R.id.btn_square to 1, R.id.btn_triangle to 9,
+            R.id.btn_l to 10, R.id.btn_r to 11, R.id.btn_select to 2, R.id.btn_start to 3,
+            R.id.btn_back to 12, R.id.btn_home to 13, R.id.btn_menu to 14
         )
         for ((viewId, retroId) in buttonMap) {
             val btn = findViewById<Button>(viewId)
@@ -143,11 +136,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     MotionEvent.ACTION_DOWN -> {
                         v.alpha = (buttonAlpha + 0.35f).coerceAtMost(1.0f)
                         triggerHaptic()
-                        if (retroId == 12) { // Botón BACK regresa al menú principal
-                            stopEmulatorCore()
-                            finish()
-                        } else {
-                            sendKeyEvent(retroId, true)
+                        when (retroId) {
+                            12, 13 -> { stopEmulatorCore(); finish() }
+                            14 -> Toast.makeText(this, getCoreStatus(), Toast.LENGTH_LONG).show()
+                            else -> sendKeyEvent(retroId, true)
                         }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -164,16 +156,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private fun setupTouchpads(showTouchpads: Boolean) {
         val leftPad = findViewById<View>(R.id.touchpad_left)
         val rightPad = findViewById<View>(R.id.touchpad_right)
-
-        if (!showTouchpads) {
-            leftPad.visibility = View.GONE
-            rightPad.visibility = View.GONE
-            return
-        }
+        if (!showTouchpads) { leftPad.visibility = View.GONE; rightPad.visibility = View.GONE; return }
 
         leftPad.alpha = (buttonAlpha * 0.7f).coerceAtLeast(0.15f)
         rightPad.alpha = (buttonAlpha * 0.7f).coerceAtLeast(0.15f)
-
         val padListener = { padId: Int ->
             View.OnTouchListener { view, event ->
                 val normX = ((event.x / view.width) * 2f - 1f).coerceIn(-1f, 1f)
@@ -210,18 +196,41 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val corePath = "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
         val savePath = filesDir.absolutePath
 
+        if (selectedUri.isEmpty()) {
+            txtOverlay.setTextColor(Color.YELLOW)
+            txtOverlay.text = "No cargaste ningún juego.\nPulsa BACK para volver al menú."
+            return
+        }
+
         Thread {
-            if (selectedUri.isNotEmpty()) {
-                runOnUiThread {
-                    Toast.makeText(this, "Copiando juego, espera unos segundos...", Toast.LENGTH_LONG).show()
+            runOnUiThread {
+                txtOverlay.setTextColor(Color.CYAN)
+                txtOverlay.text = "Copiando archivos del juego y BIOS...\nEspera unos segundos."
+            }
+
+            if (biosUri.isNotEmpty()) {
+                copyUriToFile(biosUri, "scph1001.bin")
+                copyUriToFile(biosUri, "scph5501.bin")
+            }
+
+            val romName = getFileName(Uri.parse(selectedUri))
+            filesDir.listFiles()?.forEach {
+                if (it.isFile && it.name != "scph1001.bin" && it.name != "scph5501.bin" && it.name != romName) {
+                    it.delete()
                 }
             }
-            val realRomPath = prepareRomFile(selectedUri)
-            if (realRomPath.endsWith(".cue", ignoreCase = true)) {
-                runOnUiThread {
-                    Toast.makeText(this, "Error: Elige el archivo .BIN, .CHD o .PBP (no el .CUE)", Toast.LENGTH_LONG).show()
+            val realRomPath = copyUriToFile(selectedUri, romName)
+
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val status = getCoreStatus()
+                if (status.startsWith("OK")) {
+                    txtOverlay.visibility = View.GONE
+                } else {
+                    txtOverlay.setTextColor(Color.parseColor("#FF6666"))
+                    txtOverlay.text = "No se pudo iniciar el juego:\n$status\n\nPulsa BACK para volver."
                 }
-            }
+            }, 1500)
+
             startEmulatorCore(holder.surface, realRomPath, corePath, savePath)
         }.start()
     }
