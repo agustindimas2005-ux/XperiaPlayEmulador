@@ -2,6 +2,7 @@ package com.tuempresa.xperiaplayemu
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.VibrationEffect
@@ -19,6 +20,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
+import java.io.FileOutputStream
 
 class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
@@ -26,7 +29,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         init { System.loadLibrary("native-lib") }
     }
 
-    external fun startEmulatorCore(surface: Surface, romPath: String)
+    external fun startEmulatorCore(surface: Surface, romPath: String, coreLibPath: String)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(padId: Int, x: Float, y: Float, isTouching: Boolean)
     external fun sendScreenTouch(x: Float, y: Float, action: Int)
@@ -56,13 +59,23 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setupVirtualControls()
         setupTouchpads(showTouchpads)
         setupScreenTouch(surfaceView)
+    }
 
-        val info = when {
-            gameUri.isNotEmpty() -> "Iniciando con juego seleccionado..."
-            systemUri.isNotEmpty() -> "Arrancando imagen Android 2.3..."
-            else -> "Modo pantalla de prueba (sin ROM cargada)"
+    private fun prepareRomFile(uriString: String): String {
+        if (uriString.isEmpty()) return ""
+        return try {
+            val uri = Uri.parse(uriString)
+            val destFile = File(filesDir, "loaded_rom.bin")
+            contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(destFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            destFile.absolutePath
+        } catch (e: Exception) {
+            e.printStackTrace()
+            ""
         }
-        Toast.makeText(this, info, Toast.LENGTH_SHORT).show()
     }
 
     private fun triggerHaptic() {
@@ -92,23 +105,23 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     @SuppressLint("ClickableViewAccessibility")
     private fun setupVirtualControls() {
         val buttonMap = mapOf(
-            R.id.btn_up to KeyEvent.KEYCODE_DPAD_UP,
-            R.id.btn_down to KeyEvent.KEYCODE_DPAD_DOWN,
-            R.id.btn_left to KeyEvent.KEYCODE_DPAD_LEFT,
-            R.id.btn_right to KeyEvent.KEYCODE_DPAD_RIGHT,
-            R.id.btn_cross to KeyEvent.KEYCODE_BUTTON_A,
-            R.id.btn_circle to KeyEvent.KEYCODE_BUTTON_B,
-            R.id.btn_square to KeyEvent.KEYCODE_BUTTON_X,
-            R.id.btn_triangle to KeyEvent.KEYCODE_BUTTON_Y,
-            R.id.btn_l to KeyEvent.KEYCODE_BUTTON_L1,
-            R.id.btn_r to KeyEvent.KEYCODE_BUTTON_R1,
-            R.id.btn_select to KeyEvent.KEYCODE_BUTTON_SELECT,
-            R.id.btn_start to KeyEvent.KEYCODE_BUTTON_START,
-            R.id.btn_back to KeyEvent.KEYCODE_BACK,
-            R.id.btn_home to KeyEvent.KEYCODE_HOME,
-            R.id.btn_menu to KeyEvent.KEYCODE_MENU
+            R.id.btn_up to 4,       // RETRO_DEVICE_ID_JOYPAD_UP
+            R.id.btn_down to 5,     // RETRO_DEVICE_ID_JOYPAD_DOWN
+            R.id.btn_left to 6,     // RETRO_DEVICE_ID_JOYPAD_LEFT
+            R.id.btn_right to 7,    // RETRO_DEVICE_ID_JOYPAD_RIGHT
+            R.id.btn_cross to 0,    // RETRO_DEVICE_ID_JOYPAD_B (Cruz PS1)
+            R.id.btn_circle to 8,   // RETRO_DEVICE_ID_JOYPAD_A (Círculo PS1)
+            R.id.btn_square to 1,   // RETRO_DEVICE_ID_JOYPAD_Y (Cuadrado PS1)
+            R.id.btn_triangle to 9, // RETRO_DEVICE_ID_JOYPAD_X (Triángulo PS1)
+            R.id.btn_l to 10,       // RETRO_DEVICE_ID_JOYPAD_L
+            R.id.btn_r to 11,       // RETRO_DEVICE_ID_JOYPAD_R
+            R.id.btn_select to 2,   // RETRO_DEVICE_ID_JOYPAD_SELECT
+            R.id.btn_start to 3,    // RETRO_DEVICE_ID_JOYPAD_START
+            R.id.btn_back to 12,
+            R.id.btn_home to 13,
+            R.id.btn_menu to 14
         )
-        for ((viewId, keyCode) in buttonMap) {
+        for ((viewId, retroId) in buttonMap) {
             val btn = findViewById<Button>(viewId)
             btn.alpha = buttonAlpha
             btn.setOnTouchListener { v, event ->
@@ -116,11 +129,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     MotionEvent.ACTION_DOWN -> {
                         v.alpha = (buttonAlpha + 0.35f).coerceAtMost(1.0f)
                         triggerHaptic()
-                        sendKeyEvent(keyCode, true)
+                        sendKeyEvent(retroId, true)
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.alpha = buttonAlpha
-                        sendKeyEvent(keyCode, false)
+                        sendKeyEvent(retroId, false)
                     }
                 }
                 true
@@ -174,15 +187,20 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        val targetPath = when {
-            systemUri.isNotEmpty() -> systemUri
-            gameUri.isNotEmpty() -> gameUri
-            else -> "${getExternalFilesDir(null)}/xperia_gingerbread.img"
-        }
-        Thread { startEmulatorCore(holder.surface, targetPath) }.start()
+        val selectedUri = if (gameUri.isNotEmpty()) gameUri else systemUri
+        val corePath = "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
+
+        Thread {
+            runOnUiThread {
+                if (selectedUri.isNotEmpty()) {
+                    Toast.makeText(this, "Preparando juego en memoria...", Toast.LENGTH_SHORT).show()
+                }
+            }
+            val realRomPath = prepareRomFile(selectedUri)
+            startEmulatorCore(holder.surface, realRomPath, corePath)
+        }.start()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
     override fun surfaceDestroyed(holder: SurfaceHolder) { stopEmulatorCore() }
 }
-
