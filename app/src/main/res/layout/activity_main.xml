@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RelativeLayout xmlns:android="http://android.com"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#000000">
+
+    <!-- Pantalla del emulador -->
+    <SurfaceView
+        android:id="@+id/emulator_screen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:layout_centerInParent="true" />
+
+    <!-- Gatillos superiores L y R -->
+    <Button android:id="@+id/btn_l" android:layout_width="80dp" android:layout_height="45dp" android:layout_alignParentStart="true" android:layout_alignParentTop="true" android:layout_margin="12dp" android:alpha="0.55" android:text="L" />
+    <Button android:id="@+id/btn_r" android:layout_width="80dp" android:layout_height="45dp" android:layout_alignParentEnd="true" android:layout_alignParentTop="true" android:layout_margin="12dp" android:alpha="0.55" android:text="R" />
+
+    <!-- Cruceta izquierda (D-Pad) -->
+    <LinearLayout android:id="@+id/dpad_container" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentStart="true" android:layout_centerVertical="true" android:layout_marginStart="16dp" android:orientation="vertical" android:gravity="center">
+        <Button android:id="@+id/btn_up" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="▲" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+            <Button android:id="@+id/btn_left" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="◀" />
+            <View android:layout_width="30dp" android:layout_height="50dp" />
+            <Button android:id="@+id/btn_right" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="▶" />
+        </LinearLayout>
+        <Button android:id="@+id/btn_down" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="▼" />
+    </LinearLayout>
+
+    <!-- Dos Touchpads Analógicos Centrales del Xperia Play -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginBottom="56dp"
+        android:orientation="horizontal">
+
+        <View
+            android:id="@+id/touchpad_left"
+            android:layout_width="85dp"
+            android:layout_height="85dp"
+            android:layout_marginEnd="24dp"
+            android:alpha="0.35"
+            android:background="#888888" />
+
+        <View
+            android:id="@+id/touchpad_right"
+            android:layout_width="85dp"
+            android:layout_height="85dp"
+            android:alpha="0.35"
+            android:background="#888888" />
+    </LinearLayout>
+
+    <!-- Botones de acción PlayStation derecha -->
+    <LinearLayout android:id="@+id/action_container" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_alignParentEnd="true" android:layout_centerVertical="true" android:layout_marginEnd="16dp" android:orientation="vertical" android:gravity="center">
+        <Button android:id="@+id/btn_triangle" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="△" />
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:orientation="horizontal">
+            <Button android:id="@+id/btn_square" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="□" />
+            <View android:layout_width="30dp" android:layout_height="50dp" />
+            <Button android:id="@+id/btn_circle" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="○" />
+        </LinearLayout>
+        <Button android:id="@+id/btn_cross" android:layout_width="50dp" android:layout_height="50dp" android:alpha="0.55" android:text="✕" />
+    </LinearLayout>
+
+    <!-- Barra inferior: Botones Android 2.3 (Atrás, Home, Menú) + Select y Start -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_alignParentBottom="true"
+        android:layout_centerHorizontal="true"
+        android:layout_marginBottom="8dp"
+        android:orientation="horizontal">
+
+        <Button android:id="@+id/btn_back" android:layout_width="65dp" android:layout_height="38dp" android:layout_marginEnd="6dp" android:alpha="0.55" android:text="BACK" android:textSize="10sp" />
+        <Button android:id="@+id/btn_home" android:layout_width="65dp" android:layout_height="38dp" android:layout_marginEnd="6dp" android:alpha="0.55" android:text="HOME" android:textSize="10sp" />
+        <Button android:id="@+id/btn_menu" android:layout_width="65dp" android:layout_height="38dp" android:layout_marginEnd="14dp" android:alpha="0.55" android:text="MENU" android:textSize="10sp" />
+        <Button android:id="@+id/btn_select" android:layout_width="70dp" android:layout_height="38dp" android:layout_marginEnd="6dp" android:alpha="0.55" android:text="SELECT" android:textSize="10sp" />
+        <Button android:id="@+id/btn_start" android:layout_width="70dp" android:layout_height="38dp" android:alpha="0.55" android:text="START" android:textSize="10sp" />
+    </LinearLayout>
+</RelativeLayout>
