@@ -4,8 +4,7 @@
 #include <cstring>
 #include <cstdint>
 #include <mutex>
-#include <vector>
-#include <algorithm>
+#include <deque>
 
 static SLObjectItf slEngineObj = nullptr;
 static SLEngineItf slEngine = nullptr;
@@ -14,20 +13,25 @@ static SLObjectItf slPlayerObj = nullptr;
 static SLPlayItf slPlayer = nullptr;
 static SLAndroidSimpleBufferQueueItf slBufferQueue = nullptr;
 static std::mutex audioMutex;
-static std::vector<int16_t> audioRingBuffer;
-static const size_t AUDIO_CHUNK_SAMPLES = 2048;
+static std::deque<int16_t> audioRingBuffer;
+static const size_t AUDIO_CHUNK_SAMPLES = 4096;
 static int16_t playbackBuf[2][AUDIO_CHUNK_SAMPLES];
 static int currentBufIdx = 0;
+static int16_t lastL = 0, lastR = 0;
 
 static void slBufferCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
     audioMutex.lock();
     int16_t* target = playbackBuf[currentBufIdx];
     currentBufIdx = 1 - currentBufIdx;
-    if (audioRingBuffer.size() >= AUDIO_CHUNK_SAMPLES) {
-        std::copy(audioRingBuffer.begin(), audioRingBuffer.begin() + AUDIO_CHUNK_SAMPLES, target);
-        audioRingBuffer.erase(audioRingBuffer.begin(), audioRingBuffer.begin() + AUDIO_CHUNK_SAMPLES);
-    } else {
-        std::memset(target, 0, AUDIO_CHUNK_SAMPLES * sizeof(int16_t));
+    size_t avail = audioRingBuffer.size();
+    size_t toCopy = (avail >= AUDIO_CHUNK_SAMPLES) ? AUDIO_CHUNK_SAMPLES : (avail & ~1);
+    for (size_t i = 0; i < toCopy; i++) {
+        target[i] = audioRingBuffer.front();
+        audioRingBuffer.pop_front();
+    }
+    if (toCopy >= 2) { lastL = target[toCopy - 2]; lastR = target[toCopy - 1]; }
+    for (size_t i = toCopy; i < AUDIO_CHUNK_SAMPLES; i += 2) {
+        target[i] = lastL; target[i + 1] = lastR;
     }
     audioMutex.unlock();
     (*bq)->Enqueue(bq, target, AUDIO_CHUNK_SAMPLES * sizeof(int16_t));
