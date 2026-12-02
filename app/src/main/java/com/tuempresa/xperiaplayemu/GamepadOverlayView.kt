@@ -99,8 +99,12 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
             if (it.id == ControlId.DPAD && hypot(x - it.cx, y - it.cy) <= r * 2.3f) { pointers[pid] = it.id to -1; slideBtns(pid, it.id, x, y, u); return }
             if (it.id == ControlId.ACTIONS && hypot(x - it.cx, y - it.cy) <= r * 2.4f) { pointers[pid] = it.id to -1; slideBtns(pid, it.id, x, y, u); return }
             if (it.id.isPill && abs(x - it.cx) <= r * 1.3f && abs(y - it.cy) <= r * 0.75f) {
-                if (it.id == ControlId.EDIT) { isEditMode = true; selectedItem = items.firstOrNull { g -> g.id == ControlId.DPAD }; selectedItem?.let { g -> onItemSelected?.invoke(g) }; onEditToggle?.invoke(true) }
-                else { pointers[pid] = it.id to it.id.retroId; pressed.add(it.id.retroId); onButtonEvent?.invoke(it.id.retroId, true) }
+                if (it.id == ControlId.EDIT) {
+                    isEditMode = true; selectedItem = items.firstOrNull { g -> g.id == ControlId.DPAD }
+                    selectedItem?.let { g -> onItemSelected?.invoke(g) }; onEditToggle?.invoke(true)
+                } else {
+                    pointers[pid] = it.id to it.id.retroId; pressed.add(it.id.retroId); onButtonEvent?.invoke(it.id.retroId, true)
+                }
                 return
             }
         }
