@@ -4,45 +4,74 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
 
 class LauncherActivity : AppCompatActivity() {
 
     private lateinit var txtStatus: TextView
-    private var selectedBiosUri: String = ""
-    private var selectedSystemUri: String = ""
-    private var selectedGameUri: String = ""
+    private var selectedBiosPath: String = ""
+    private var selectedSystemPath: String = ""
+    private var selectedGamePath: String = ""
+
+    private fun resolveRealPath(uri: Uri): String {
+        val docId = uri.lastPathSegment ?: return ""
+        if (docId.startsWith("primary:")) {
+            val relPath = docId.substringAfter("primary:")
+            return "${Environment.getExternalStorageDirectory().absolutePath}/$relPath"
+        }
+        val path = uri.path ?: return ""
+        if (path.contains("/document/primary:")) {
+            val relPath = path.substringAfter("/document/primary:")
+            return "${Environment.getExternalStorageDirectory().absolutePath}/$relPath"
+        }
+        return ""
+    }
 
     private val pickBiosLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let {
-            contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            selectedBiosUri = it.toString()
-            updateStatusText()
+            val realPath = resolveRealPath(it)
+            if (realPath.isNotEmpty() && File(realPath).exists()) {
+                selectedBiosPath = realPath
+                updateStatusText()
+            } else {
+                Toast.makeText(this, "Usa el almacenamiento interno para elegir la BIOS", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
     private val pickSystemLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let {
-            contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            selectedSystemUri = it.toString()
-            updateStatusText()
+            val realPath = resolveRealPath(it)
+            if (realPath.isNotEmpty()) {
+                selectedSystemPath = realPath
+                updateStatusText()
+            }
         }
     }
 
     private val pickGameLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         uri?.let {
-            contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            selectedGameUri = it.toString()
-            updateStatusText()
+            val realPath = resolveRealPath(it)
+            if (realPath.isNotEmpty() && File(realPath).exists()) {
+                selectedGamePath = realPath
+                updateStatusText()
+            } else {
+                Toast.makeText(this, "Selecciona el juego desde la memoria interna", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -50,6 +79,8 @@ class LauncherActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         hideSystemBars()
         setContentView(R.layout.activity_launcher)
+
+        checkStoragePermission()
 
         val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
         txtStatus = findViewById(R.id.txt_status)
@@ -61,9 +92,9 @@ class LauncherActivity : AppCompatActivity() {
         chkVibrate.isChecked = prefs.getBoolean("vibrate", true)
         chkTouchpads.isChecked = prefs.getBoolean("show_touchpads", true)
         seekOpacity.progress = prefs.getInt("opacity", 60)
-        selectedBiosUri = prefs.getString("bios_uri", "") ?: ""
-        selectedSystemUri = prefs.getString("system_uri", "") ?: ""
-        selectedGameUri = prefs.getString("game_uri", "") ?: ""
+        selectedBiosPath = prefs.getString("bios_path", "") ?: ""
+        selectedSystemPath = prefs.getString("system_path", "") ?: ""
+        selectedGamePath = prefs.getString("game_path", "") ?: ""
         updateStatusText()
 
         findViewById<Button>(R.id.btn_select_bios).setOnClickListener {
@@ -79,7 +110,6 @@ class LauncherActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btn_developer).setOnClickListener {
-            // Agustin Dimas : Team Xperia Play de Paraguay. v1.0 estable / Diciembre de 2026
             val developerName = "Creado por Ti (Xperia Play Emu Team)"
             AlertDialog.Builder(this)
                 .setTitle("Acerca del Desarrollador")
@@ -93,24 +123,42 @@ class LauncherActivity : AppCompatActivity() {
                 .putBoolean("vibrate", chkVibrate.isChecked)
                 .putBoolean("show_touchpads", chkTouchpads.isChecked)
                 .putInt("opacity", seekOpacity.progress.coerceAtLeast(15))
-                .putString("bios_uri", selectedBiosUri)
-                .putString("system_uri", selectedSystemUri)
-                .putString("game_uri", selectedGameUri)
+                .putString("bios_path", selectedBiosPath)
+                .putString("system_path", selectedSystemPath)
+                .putString("game_path", selectedGamePath)
                 .apply()
 
             val intent = Intent(this, MainActivity::class.java).apply {
-                putExtra("BIOS_URI", selectedBiosUri)
-                putExtra("SYSTEM_URI", selectedSystemUri)
-                putExtra("GAME_URI", selectedGameUri)
+                putExtra("BIOS_PATH", selectedBiosPath)
+                putExtra("SYSTEM_PATH", selectedSystemPath)
+                putExtra("GAME_PATH", selectedGamePath)
             }
             startActivity(intent)
         }
     }
 
+    private fun checkStoragePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!Environment.isExternalStorageManager()) {
+                AlertDialog.Builder(this)
+                    .setTitle("Permiso de Almacenamiento Directo")
+                    .setMessage("Para ejecutar los juegos directamente sin copiarlos ni ocupar espacio extra, activa el acceso a todos los archivos para Xperia Play Emu.")
+                    .setPositiveButton("Activar") { _, _ ->
+                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                            data = Uri.parse("package:$packageName")
+                        }
+                        startActivity(intent)
+                    }
+                    .setNegativeButton("Cancelar", null)
+                    .show()
+            }
+        }
+    }
+
     private fun updateStatusText() {
-        val biosText = if (selectedBiosUri.isNotEmpty()) "BIOS: ✓" else "BIOS: Sin cargar"
-        val gameText = if (selectedGameUri.isNotEmpty()) "Juego: ✓" else "Juego: Ninguno"
-        txtStatus.text = "$biosText  |  $gameText"
+        val biosName = if (selectedBiosPath.isNotEmpty()) File(selectedBiosPath).name else "Sin cargar"
+        val gameName = if (selectedGamePath.isNotEmpty()) File(selectedGamePath).name else "Ninguno"
+        txtStatus.text = "BIOS: $biosName  |  Juego: $gameName"
     }
 
     private fun hideSystemBars() {
