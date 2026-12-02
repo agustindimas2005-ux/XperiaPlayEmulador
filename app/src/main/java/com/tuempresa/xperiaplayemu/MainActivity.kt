@@ -47,7 +47,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         hideSystemBars()
         setContentView(R.layout.activity_main)
 
-        // Limpiar cualquier archivo grande copiado por versiones anteriores
         filesDir.listFiles()?.forEach {
             if (it.isFile && it.length() > 1024 * 1024) it.delete()
         }
@@ -172,11 +171,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         if (targetGamePath.isEmpty() || !File(targetGamePath).exists()) {
             txtOverlay.setTextColor(Color.YELLOW)
-            txtOverlay.text = "No se encontró el archivo del juego.\nAsegúrate de dar permiso de almacenamiento y elegirlo desde la memoria interna.\n\nPulsa BACK para volver."
+            txtOverlay.text = "No se encontró el archivo del juego.\n\nPulsa BACK para volver."
             return
         }
 
-        // Registrar BIOS (solo 512 KB) si se seleccionó
         if (biosPath.isNotEmpty() && File(biosPath).exists()) {
             try {
                 val biosBytes = File(biosPath).readBytes()
@@ -186,9 +184,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
 
         txtOverlay.setTextColor(Color.CYAN)
-        txtOverlay.text = "Iniciando juego directamente desde almacenamiento..."
+        txtOverlay.text = "Iniciando motor..."
 
-        Thread {
+        // Hilo con 8MB de stack para evitar cierres del Dynarec
+        val emuThread = Thread(null, {
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 val status = getCoreStatus()
                 if (status.startsWith("OK")) {
@@ -197,10 +196,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     txtOverlay.setTextColor(Color.parseColor("#FF6666"))
                     txtOverlay.text = "Aviso del motor:\n$status\n\nPulsa BACK para volver."
                 }
-            }, 1200)
+            }, 1500)
 
             startEmulatorCore(holder.surface, targetGamePath, corePath, savePath)
-        }.start()
+        }, "EmuCoreThread", 8 * 1024 * 1024)
+        emuThread.start()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
