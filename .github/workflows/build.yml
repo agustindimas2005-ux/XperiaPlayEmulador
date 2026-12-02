@@ -29,8 +29,9 @@ jobs:
         with:
           gradle-version: '8.5'
 
-      - name: Crear gradle.properties y compilar APK
+      - name: Reparar URLs de XML y compilar APK
         run: |
+          find app/src/main -name "*.xml" -exec sed -i 's|http://android.com|http://android.com|g' {} +
           echo "android.useAndroidX=true" > gradle.properties
           echo "org.gradle.jvmargs=-Xmx2048m" >> gradle.properties
           gradle assembleDebug
@@ -40,4 +41,3 @@ jobs:
         with:
           name: XperiaPlayEmu-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-          
