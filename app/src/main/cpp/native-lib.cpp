@@ -79,11 +79,11 @@ static void core_video_refresh(const void *data, unsigned width, unsigned height
 }
 
 static void core_audio_sample(int16_t l, int16_t r) {
-    audioMutex.lock(); if (audioRingBuffer.size() < 48000) { audioRingBuffer.push_back(l); audioRingBuffer.push_back(r); } audioMutex.unlock();
+    audioMutex.lock(); if (audioRingBuffer.size() < 32768) { audioRingBuffer.push_back(l); audioRingBuffer.push_back(r); } audioMutex.unlock();
 }
 static size_t core_audio_sample_batch(const int16_t* d, size_t f) {
     if (!d || f == 0) return 0;
-    audioMutex.lock(); if (audioRingBuffer.size() < 48000) audioRingBuffer.insert(audioRingBuffer.end(), d, d + (f * 2)); audioMutex.unlock();
+    audioMutex.lock(); if (audioRingBuffer.size() < 32768) audioRingBuffer.insert(audioRingBuffer.end(), d, d + (f * 2)); audioMutex.unlock();
     return f;
 }
 static void core_input_poll(void) {}
@@ -123,12 +123,15 @@ extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_
     if (retro_load_game && retro_load_game(&gameInfo)) {
         lastStatusMsg = "OK: Juego ejecutándose";
         while (isRunning) {
-            auto start = std::chrono::steady_clock::now();
             retro_run();
-            audioMutex.lock(); size_t qSize = audioRingBuffer.size(); audioMutex.unlock();
-            auto el = std::chrono::steady_clock::now() - start;
-            auto target = (qSize < 8192) ? std::chrono::microseconds(14000) : std::chrono::microseconds(16666);
-            if (el < target) std::this_thread::sleep_for(target - el);
+            // Sincronizar por audio: esperar solo si hay mas de 8192 muestras (~90ms) en cola
+            while (isRunning) {
+                audioMutex.lock();
+                size_t qSize = audioRingBuffer.size();
+                audioMutex.unlock();
+                if (qSize <= 8192) break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
         }
     } else { lastStatusMsg = std::string("Rechazado: ") + rom; }
     if (retro_deinit) retro_deinit(); dlclose(handle); shutdownOpenSL();
