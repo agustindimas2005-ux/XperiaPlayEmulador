@@ -7,11 +7,10 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="Xperia Play Emu"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
-        <!-- Pantalla 1: Menú Principal estilo Xperia Play -->
         <activity
             android:name=".LauncherActivity"
             android:exported="true"
@@ -22,7 +21,6 @@
             </intent-filter>
         </activity>
 
-        <!-- Pantalla 2: Emulador con Controles Táctiles -->
         <activity
             android:name=".MainActivity"
             android:exported="false"
