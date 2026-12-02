@@ -108,6 +108,7 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
                 return
             }
         }
+        return
     }
 
     private fun slideBtns(pid: Int, grp: ControlId, x: Float, y: Float, u: Float) {
