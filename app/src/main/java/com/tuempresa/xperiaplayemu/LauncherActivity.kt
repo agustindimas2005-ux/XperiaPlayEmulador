@@ -1,8 +1,10 @@
 package com.tuempresa.xperiaplayemu
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -13,8 +15,9 @@ import android.widget.CheckBox
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -27,60 +30,12 @@ class LauncherActivity : AppCompatActivity() {
     private var selectedSystemPath: String = ""
     private var selectedGamePath: String = ""
 
-    private fun resolveRealPath(uri: Uri): String {
-        val docId = uri.lastPathSegment ?: return ""
-        if (docId.startsWith("primary:")) {
-            val relPath = docId.substringAfter("primary:")
-            return "${Environment.getExternalStorageDirectory().absolutePath}/$relPath"
-        }
-        val path = uri.path ?: return ""
-        if (path.contains("/document/primary:")) {
-            val relPath = path.substringAfter("/document/primary:")
-            return "${Environment.getExternalStorageDirectory().absolutePath}/$relPath"
-        }
-        return ""
-    }
-
-    private val pickBiosLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val realPath = resolveRealPath(it)
-            if (realPath.isNotEmpty() && File(realPath).exists()) {
-                selectedBiosPath = realPath
-                updateStatusText()
-            } else {
-                Toast.makeText(this, "Usa el almacenamiento interno para elegir la BIOS", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
-    private val pickSystemLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val realPath = resolveRealPath(it)
-            if (realPath.isNotEmpty()) {
-                selectedSystemPath = realPath
-                updateStatusText()
-            }
-        }
-    }
-
-    private val pickGameLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val realPath = resolveRealPath(it)
-            if (realPath.isNotEmpty() && File(realPath).exists()) {
-                selectedGamePath = realPath
-                updateStatusText()
-            } else {
-                Toast.makeText(this, "Selecciona el juego desde la memoria interna", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hideSystemBars()
         setContentView(R.layout.activity_launcher)
 
-        checkStoragePermission()
+        requestAllStoragePermissions()
 
         val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
         txtStatus = findViewById(R.id.txt_status)
@@ -98,19 +53,28 @@ class LauncherActivity : AppCompatActivity() {
         updateStatusText()
 
         findViewById<Button>(R.id.btn_select_bios).setOnClickListener {
-            pickBiosLauncher.launch(arrayOf("*/*"))
+            openBuiltInFileBrowser(Environment.getExternalStorageDirectory(), "Selecciona BIOS PS1 (.bin)") { file ->
+                selectedBiosPath = file.absolutePath
+                updateStatusText()
+            }
         }
 
         findViewById<Button>(R.id.btn_select_game).setOnClickListener {
-            pickGameLauncher.launch(arrayOf("*/*"))
+            openBuiltInFileBrowser(Environment.getExternalStorageDirectory(), "Selecciona Juego (.chd / .bin / .iso / .cue)") { file ->
+                selectedGamePath = file.absolutePath
+                updateStatusText()
+            }
         }
 
         findViewById<Button>(R.id.btn_select_system).setOnClickListener {
-            pickSystemLauncher.launch(arrayOf("*/*"))
+            openBuiltInFileBrowser(Environment.getExternalStorageDirectory(), "Selecciona Sistema (.img)") { file ->
+                selectedSystemPath = file.absolutePath
+                updateStatusText()
+            }
         }
 
         findViewById<Button>(R.id.btn_developer).setOnClickListener {
-            val developerName = "Agustin Dimas (Xperia Play Emu Team)"
+            val developerName = "Agustin Dimas"
             AlertDialog.Builder(this)
                 .setTitle("Acerca del Desarrollador")
                 .setMessage("Xperia Play Emulator v1.0\n\nDesarrollador:\n$developerName\n\nMotor gráfico y controles nativos en Kotlin & C++.")
@@ -137,20 +101,83 @@ class LauncherActivity : AppCompatActivity() {
         }
     }
 
-    private fun checkStoragePermission() {
+    private fun openBuiltInFileBrowser(dir: File, title: String, onFileChosen: (File) -> Unit) {
+        if (!hasStoragePermission()) {
+            requestAllStoragePermissions()
+            return
+        }
+
+        val rawList = dir.listFiles()?.filter { !it.name.startsWith(".") } ?: emptyList()
+        val sorted = rawList.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+
+        val items = mutableListOf<String>()
+        val targets = mutableListOf<File?>()
+
+        if (dir.parentFile != null && dir.absolutePath != Environment.getExternalStorageDirectory().absolutePath) {
+            items.add("⬅ .. (Carpeta anterior)")
+            targets.add(dir.parentFile)
+        }
+
+        for (f in sorted) {
+            if (f.isDirectory) {
+                items.add("📁 ${f.name}/")
+                targets.add(f)
+            } else {
+                val sizeMb = f.length() / (1024 * 1024)
+                items.add("🎮 ${f.name} (${sizeMb} MB)")
+                targets.add(f)
+            }
+        }
+
+        if (items.isEmpty()) {
+            Toast.makeText(this, "Carpeta vacía o sin permisos de lectura", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("$title\n${dir.name}/")
+            .setItems(items.toTypedArray()) { _, which ->
+                val chosen = targets[which] ?: return@setItems
+                if (chosen.isDirectory) {
+                    openBuiltInFileBrowser(chosen, title, onFileChosen)
+                } else {
+                    onFileChosen(chosen)
+                }
+            }
+            .setNegativeButton("Cancelar", null)
+            .show()
+    }
+
+    private fun hasStoragePermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestAllStoragePermissions() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             if (!Environment.isExternalStorageManager()) {
                 AlertDialog.Builder(this)
-                    .setTitle("Permiso de Almacenamiento Directo")
-                    .setMessage("Para ejecutar los juegos directamente sin copiarlos ni ocupar espacio extra, activa el acceso a todos los archivos para Xperia Play Emu.")
-                    .setPositiveButton("Activar") { _, _ ->
-                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                            data = Uri.parse("package:$packageName")
+                    .setTitle("Permiso Requerido")
+                    .setMessage("Toca 'Permitir' y activa el interruptor para que el emulador lea tus carpetas directamente.")
+                    .setPositiveButton("Permitir") { _, _ ->
+                        try {
+                            val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
+                                data = Uri.parse("package:$packageName")
+                            }
+                            startActivity(intent)
+                        } catch (_: Exception) {
+                            startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
                         }
-                        startActivity(intent)
                     }
-                    .setNegativeButton("Cancelar", null)
+                    .setNegativeButton("Luego", null)
                     .show()
+            }
+        } else {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE), 101)
             }
         }
     }
