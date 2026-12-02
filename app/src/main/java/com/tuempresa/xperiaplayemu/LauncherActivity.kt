@@ -44,11 +44,22 @@ class LauncherActivity : AppCompatActivity() {
         val chkTouchpads = findViewById<CheckBox>(R.id.chk_touchpads)
         val seekOpacity = findViewById<SeekBar>(R.id.seek_opacity)
         val seekScale = findViewById<SeekBar>(R.id.seek_scale)
+        val txtScaleLabel = findViewById<TextView>(R.id.txt_scale_label)
 
         chkVibrate.isChecked = prefs.getBoolean("vibrate", true)
         chkTouchpads.isChecked = prefs.getBoolean("show_touchpads", true)
         seekOpacity.progress = prefs.getInt("opacity", 75)
         seekScale.progress = prefs.getInt("btn_scale", 30)
+        txtScaleLabel.text = "Tamaño de los controles: ${70 + seekScale.progress}%"
+
+        seekScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(s: SeekBar?, p: Int, f: Boolean) {
+                txtScaleLabel.text = "Tamaño de los controles: ${70 + p}%"
+            }
+            override fun onStartTrackingTouch(s: SeekBar?) {}
+            override fun onStopTrackingTouch(s: SeekBar?) {}
+        })
+
         selectedBiosPath = prefs.getString("bios_path", "") ?: ""
         selectedSystemPath = prefs.getString("system_path", "") ?: ""
         selectedGamePath = prefs.getString("game_path", "") ?: ""
@@ -76,7 +87,7 @@ class LauncherActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btn_developer).setOnClickListener {
-            val developerName = "Agustin Dimas"
+            val developerName = "Agustín Dimas"
             AlertDialog.Builder(this)
                 .setTitle("Acerca del Desarrollador")
                 .setMessage("Xperia Play Emulator v1.0\n\nDesarrollador:\n$developerName\n\nMotor gráfico, audio OpenSL ES y controles nativos en Kotlin & C++.")
