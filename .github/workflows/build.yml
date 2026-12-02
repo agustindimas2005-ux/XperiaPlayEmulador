@@ -24,16 +24,16 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
 
-      - name: Crear gradle.properties y preparar Gradle 8.5
+      - name: Configurar Gradle 8.5 oficial
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Crear gradle.properties y compilar APK
         run: |
           echo "android.useAndroidX=true" > gradle.properties
           echo "org.gradle.jvmargs=-Xmx2048m" >> gradle.properties
-          wget -q https://gradle.org
-          unzip -q gradle-8.5-bin.zip
-          ./gradle-8.5/bin/gradle wrapper --gradle-version 8.5
-
-      - name: Compilar APK de prueba
-        run: ./gradlew assembleDebug
+          gradle assembleDebug
 
       - name: Subir APK lista para descargar
         uses: actions/upload-artifact@v4
