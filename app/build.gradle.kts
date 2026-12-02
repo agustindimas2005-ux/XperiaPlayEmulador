@@ -10,7 +10,7 @@ android {
     defaultConfig {
         applicationId = "com.tuempresa.xperiaplayemu"
         minSdk = 29
-        targetSdk = 28
+        targetSdk = 33
         versionCode = 1
         versionName = "1.0"
 
@@ -21,6 +21,12 @@ android {
             cmake {
                 cppFlags += "-std=c++17"
             }
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
         }
     }
 
