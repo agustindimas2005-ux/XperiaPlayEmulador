@@ -213,3 +213,55 @@ class GamepadOverlayView @JvmOverloads constructor(
                         } else {
                             selectedItem = hit; draggingItem = hit; dragOffsetX = hit.cx - x; dragOffsetY = hit.cy - y
                             onItemSelected?.invoke(hit); invalidate()
+                            && abs(y - item.cy) <= r * 0.75f) {
+if (item.id == ControlId.EDIT) {
+isEditMode = true; selectedItem = items.firstOrNull { it.id == ControlId.DPAD }
+selectedItem?.let { onItemSelected?.invoke(it) }; onEditToggle?.invoke(true)
+} else {
+activePointers[pid] = item.id to item.id.retroId
+pressedButtons.add(item.id.retroId); onButtonEvent?.invoke(item.id.retroId, true)
+}
+return
+}
+}
+}
+private fun updateSlideButtons(pid: Int, group: ControlId, x: Float, y: Float, baseUnit: Float) {
+val item = items.first { it.id == group }
+val r = baseUnit * item.scale
+val prevKey = activePointers[pid]?.second ?: -1
+var newKey = -1
+if (group == ControlId.DPAD) {
+val dist = r * 1.35f
+val list = listOf(4 to (item.cx to item.cy - dist), 5 to (item.cx to item.cy + dist), 6 to (item.cx - dist to item.cy), 7 to (item.cx + dist to item.cy))
+newKey = list.minByOrNull { hypot(x - it.second.first, y - it.second.second) }?.first ?: -1
+} else {
+val dist = r * 1.45f
+val list = listOf(9 to (item.cx to item.cy - dist), 8 to (item.cx + dist to item.cy), 0 to (item.cx to item.cy + dist), 1 to (item.cx - dist to item.cy))
+newKey = list.minByOrNull { hypot(x - it.second.first, y - it.second.second) }?.first ?: -1
+}
+if (prevKey != newKey) {
+if (prevKey >= 0) { pressedButtons.remove(prevKey); onButtonEvent?.invoke(prevKey, false) }
+if (newKey >= 0) { pressedButtons.add(newKey); onButtonEvent?.invoke(newKey, true) }
+activePointers[pid] = group to newKey
+}
+}
+private fun updateStick(pid: Int, padId: Int, x: Float, y: Float, baseUnit: Float) {
+val item = items.first { it.id.retroId == padId && it.id.isAnalog }
+val maxD = baseUnit * item.scale * 1.1f
+val dx = x - item.cx; val dy = y - item.cy
+val d = hypot(dx, dy)
+val nx = if (d > maxD) cos(atan2(dy, dx)) else (dx / maxD).coerceIn(-1f, 1f)
+val ny = if (d > maxD) sin(atan2(dy, dx)) else (dy / maxD).coerceIn(-1f, 1f)
+stickPos[padId].set(nx, ny)
+onAnalogEvent?.invoke(padId, nx, ny, true)
+}
+private fun handlePointerUp(pid: Int) {
+val active = activePointers.remove(pid) ?: return
+if (active.first.isAnalog) {
+val id = active.first.retroId
+stickPos[id].set(0f, 0f); onAnalogEvent?.invoke(id, 0f, 0f, false)
+} else if (active.second >= 0) {
+pressedButtons.remove(active.second); onButtonEvent?.invoke(active.second, false)
+}
+}
+                }
