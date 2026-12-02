@@ -6,6 +6,7 @@
 #include <atomic>
 #include <thread>
 #include <chrono>
+#include <algorithm>
 #include "audio_engine.h"
 
 struct retro_game_info { const char *path; const void *data; size_t size; const char *meta; };
@@ -30,11 +31,7 @@ static bool core_environment(unsigned cmd, void *data) {
     if (baseCmd == 3 && data) { *static_cast<bool*>(data) = true; return true; }
     if ((baseCmd == 9 || baseCmd == 31 || baseCmd == 32) && data) { *static_cast<const char**>(data) = gSaveDir.c_str(); return true; }
     if (baseCmd == 10 && data) { pixelFormat = *static_cast<unsigned*>(data); return true; }
-    if (baseCmd == 15 && data) {
-        auto* var = static_cast<retro_variable*>(data);
-        if (var->key && strcmp(var->key, "pcsx_rearmed_drc") == 0) { var->value = "disabled"; return true; }
-        var->value = nullptr; return false;
-    }
+    if (baseCmd == 15 && data) { static_cast<retro_variable*>(data)->value = nullptr; return false; }
     if (baseCmd == 16) return true;
     if (baseCmd == 17 && data) { *static_cast<bool*>(data) = false; return true; }
     if (baseCmd == 24 && data) { *static_cast<uint64_t*>(data) = (1 << 1) | (1 << 5); return true; }
@@ -82,11 +79,11 @@ static void core_video_refresh(const void *data, unsigned width, unsigned height
 }
 
 static void core_audio_sample(int16_t l, int16_t r) {
-    audioMutex.lock(); if (audioRingBuffer.size() < 32768) { audioRingBuffer.push_back(l); audioRingBuffer.push_back(r); } audioMutex.unlock();
+    audioMutex.lock(); if (audioRingBuffer.size() < 48000) { audioRingBuffer.push_back(l); audioRingBuffer.push_back(r); } audioMutex.unlock();
 }
 static size_t core_audio_sample_batch(const int16_t* d, size_t f) {
     if (!d || f == 0) return 0;
-    audioMutex.lock(); if (audioRingBuffer.size() < 32768) audioRingBuffer.insert(audioRingBuffer.end(), d, d + (f * 2)); audioMutex.unlock();
+    audioMutex.lock(); if (audioRingBuffer.size() < 48000) audioRingBuffer.insert(audioRingBuffer.end(), d, d + (f * 2)); audioMutex.unlock();
     return f;
 }
 static void core_input_poll(void) {}
@@ -126,9 +123,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_
     if (retro_load_game && retro_load_game(&gameInfo)) {
         lastStatusMsg = "OK: Juego ejecutándose";
         while (isRunning) {
-            auto start = std::chrono::steady_clock::now(); retro_run();
+            auto start = std::chrono::steady_clock::now();
+            retro_run();
+            audioMutex.lock(); size_t qSize = audioRingBuffer.size(); audioMutex.unlock();
             auto el = std::chrono::steady_clock::now() - start;
-            if (el < std::chrono::microseconds(16666)) std::this_thread::sleep_for(std::chrono::microseconds(16666) - el);
+            auto target = (qSize < 8192) ? std::chrono::microseconds(14000) : std::chrono::microseconds(16666);
+            if (el < target) std::this_thread::sleep_for(target - el);
         }
     } else { lastStatusMsg = std::string("Rechazado: ") + rom; }
     if (retro_deinit) retro_deinit(); dlclose(handle); shutdownOpenSL();
