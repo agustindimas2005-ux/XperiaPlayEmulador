@@ -226,3 +226,37 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         JNIEnv* env, jobject, jobject surface, jstring romPath, jstring coreLibPath, jstring saveDir) {
 
     const char* rom = env->GetStringUTFChars(romPath, nullptr);
+retro_run();
+auto elapsed = std::chrono::steady_clock::now() - frameStart;
+auto target = std::chrono::microseconds(16666);
+if (elapsed < target) std::this_thread::sleep_for(target - elapsed);
+}
+} else {
+lastStatusMsg = std::string("Archivo rechazado: ") + rom;
+}
+if (retro_deinit) retro_deinit();
+dlclose(handle);
+shutdownOpenSL();
+env->ReleaseStringUTFChars(romPath, rom);
+env->ReleaseStringUTFChars(coreLibPath, corePath);
+env->ReleaseStringUTFChars(saveDir, sDir);
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_sendKeyEvent(JNIEnv*, jobject, jint keyCode, jboolean isPressed) {
+if (keyCode >= 0 && keyCode < 16) joypadState[keyCode] = isPressed ? 1 : 0;
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_sendTouchpadEvent(JNIEnv*, jobject, jint padId, jfloat x, jfloat y, jboolean isTouching) {
+if (padId >= 0 && padId < 2) {
+analogState[padId][0] = isTouching ? static_cast<int16_t>(x * 32767.0f) : 0;
+analogState[padId][1] = isTouching ? static_cast<int16_t>(y * 32767.0f) : 0;
+}
+}
+extern "C" JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_sendScreenTouch(JNIEnv*, jobject, jfloat, jfloat, jint) {}
+extern "C" JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_stopEmulatorCore(JNIEnv*, jobject) {
+isRunning = false;
+std::lock_guardstd::mutex lock(windowMutex);
+if (emulatorWindow != nullptr) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; }
+}
