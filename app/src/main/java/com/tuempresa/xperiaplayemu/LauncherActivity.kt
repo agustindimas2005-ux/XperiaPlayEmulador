@@ -110,7 +110,7 @@ class LauncherActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btn_developer).setOnClickListener {
-            val developerName = "Creado por Ti (Xperia Play Emu Team)"
+            val developerName = "Agustin Dimas (Xperia Play Emu Team)"
             AlertDialog.Builder(this)
                 .setTitle("Acerca del Desarrollador")
                 .setMessage("Xperia Play Emulator v1.0\n\nDesarrollador:\n$developerName\n\nMotor gráfico y controles nativos en Kotlin & C++.")
