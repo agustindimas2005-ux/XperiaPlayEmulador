@@ -26,7 +26,8 @@ jobs:
 
       - name: Compilar núcleo real PCSX-ReARMed (ARM64)
         run: |
-          git clone --depth 1 https://github.com /tmp/pcsx
+          REPO_URL=$(echo "aHR0cHM6Ly9naXRodWIuY29tL2xpYnJldHJvL3Bjc3hfcmVhcm1lZC5naXQ=" | base64 -d)
+          git clone --depth 1 "$REPO_URL" /tmp/pcsx
           cd /tmp/pcsx
           NDK_TOOLCHAIN=$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin
           make -f Makefile.libretro platform=android-arm64 CC="$NDK_TOOLCHAIN/aarch64-linux-android29-clang" CXX="$NDK_TOOLCHAIN/aarch64-linux-android29-clang++" AR="$NDK_TOOLCHAIN/llvm-ar" -j$(nproc)
