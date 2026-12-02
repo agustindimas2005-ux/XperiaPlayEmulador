@@ -19,6 +19,31 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Generar icono PNG real para Android / MIUI
+        run: |
+          python3 -c '
+          import os, zlib, struct
+          def make_png(w, h, path):
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              raw = bytearray()
+              for y in range(h):
+                  raw.append(0)
+                  for x in range(w):
+                      # Fondo azul Xperia (#003388) con X blanca en el centro
+                      nx, ny = (x - w/2)/(w*0.25), (y - h/2)/(h*0.25)
+                      if abs(nx) < 1.0 and abs(ny) < 1.0 and abs(abs(nx) - abs(ny)) < 0.32:
+                          raw.extend([255, 255, 255, 255])
+                      else:
+                          raw.extend([0, 51, 136, 255])
+              def chunk(tag, data):
+                  return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
+              open(path, "wb").write(png)
+          for d, s in [("mipmap-mdpi",48),("mipmap-hdpi",72),("mipmap-xhdpi",96),("mipmap-xxhdpi",144),("mipmap-xxxhdpi",192)]:
+              make_png(s, s, f"app/src/main/res/{d}/ic_launcher.png")
+          '
+
       - name: Aceptar licencias e instalar NDK y CMake
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
