@@ -8,7 +8,7 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.view.KeyEvent
+import android.provider.OpenableColumns
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -29,7 +29,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         init { System.loadLibrary("native-lib") }
     }
 
-    external fun startEmulatorCore(surface: Surface, romPath: String, coreLibPath: String)
+    external fun startEmulatorCore(surface: Surface, romPath: String, coreLibPath: String, saveDir: String)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(padId: Int, x: Float, y: Float, isTouching: Boolean)
     external fun sendScreenTouch(x: Float, y: Float, action: Int)
@@ -61,11 +61,25 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setupScreenTouch(surfaceView)
     }
 
+    private fun getFileName(uri: Uri): String {
+        var name = "game.bin"
+        contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) name = cursor.getString(idx)
+            }
+        }
+        return name
+    }
+
     private fun prepareRomFile(uriString: String): String {
         if (uriString.isEmpty()) return ""
         return try {
             val uri = Uri.parse(uriString)
-            val destFile = File(filesDir, "loaded_rom.bin")
+            val originalName = getFileName(uri)
+            val destFile = File(filesDir, originalName)
+            // Limpiar ROMs anteriores para no llenar el almacenamiento
+            filesDir.listFiles()?.forEach { if (it.name != originalName && it.isFile) it.delete() }
             contentResolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
                     input.copyTo(output)
@@ -105,18 +119,18 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     @SuppressLint("ClickableViewAccessibility")
     private fun setupVirtualControls() {
         val buttonMap = mapOf(
-            R.id.btn_up to 4,       // RETRO_DEVICE_ID_JOYPAD_UP
-            R.id.btn_down to 5,     // RETRO_DEVICE_ID_JOYPAD_DOWN
-            R.id.btn_left to 6,     // RETRO_DEVICE_ID_JOYPAD_LEFT
-            R.id.btn_right to 7,    // RETRO_DEVICE_ID_JOYPAD_RIGHT
-            R.id.btn_cross to 0,    // RETRO_DEVICE_ID_JOYPAD_B (Cruz PS1)
-            R.id.btn_circle to 8,   // RETRO_DEVICE_ID_JOYPAD_A (Círculo PS1)
-            R.id.btn_square to 1,   // RETRO_DEVICE_ID_JOYPAD_Y (Cuadrado PS1)
-            R.id.btn_triangle to 9, // RETRO_DEVICE_ID_JOYPAD_X (Triángulo PS1)
-            R.id.btn_l to 10,       // RETRO_DEVICE_ID_JOYPAD_L
-            R.id.btn_r to 11,       // RETRO_DEVICE_ID_JOYPAD_R
-            R.id.btn_select to 2,   // RETRO_DEVICE_ID_JOYPAD_SELECT
-            R.id.btn_start to 3,    // RETRO_DEVICE_ID_JOYPAD_START
+            R.id.btn_up to 4,
+            R.id.btn_down to 5,
+            R.id.btn_left to 6,
+            R.id.btn_right to 7,
+            R.id.btn_cross to 0,
+            R.id.btn_circle to 8,
+            R.id.btn_square to 1,
+            R.id.btn_triangle to 9,
+            R.id.btn_l to 10,
+            R.id.btn_r to 11,
+            R.id.btn_select to 2,
+            R.id.btn_start to 3,
             R.id.btn_back to 12,
             R.id.btn_home to 13,
             R.id.btn_menu to 14
@@ -129,11 +143,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     MotionEvent.ACTION_DOWN -> {
                         v.alpha = (buttonAlpha + 0.35f).coerceAtMost(1.0f)
                         triggerHaptic()
-                        sendKeyEvent(retroId, true)
+                        if (retroId == 12) { // Botón BACK regresa al menú principal
+                            stopEmulatorCore()
+                            finish()
+                        } else {
+                            sendKeyEvent(retroId, true)
+                        }
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         v.alpha = buttonAlpha
-                        sendKeyEvent(retroId, false)
+                        if (retroId < 12) sendKeyEvent(retroId, false)
                     }
                 }
                 true
@@ -189,15 +208,21 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     override fun surfaceCreated(holder: SurfaceHolder) {
         val selectedUri = if (gameUri.isNotEmpty()) gameUri else systemUri
         val corePath = "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
+        val savePath = filesDir.absolutePath
 
         Thread {
-            runOnUiThread {
-                if (selectedUri.isNotEmpty()) {
-                    Toast.makeText(this, "Preparando juego en memoria...", Toast.LENGTH_SHORT).show()
+            if (selectedUri.isNotEmpty()) {
+                runOnUiThread {
+                    Toast.makeText(this, "Copiando juego, espera unos segundos...", Toast.LENGTH_LONG).show()
                 }
             }
             val realRomPath = prepareRomFile(selectedUri)
-            startEmulatorCore(holder.surface, realRomPath, corePath)
+            if (realRomPath.endsWith(".cue", ignoreCase = true)) {
+                runOnUiThread {
+                    Toast.makeText(this, "Error: Elige el archivo .BIN, .CHD o .PBP (no el .CUE)", Toast.LENGTH_LONG).show()
+                }
+            }
+            startEmulatorCore(holder.surface, realRomPath, corePath, savePath)
         }.start()
     }
 
