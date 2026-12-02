@@ -4,6 +4,7 @@
 #include <dlfcn.h>
 #include <cstring>
 #include <cstdint>
+#include <string>
 #include <atomic>
 #include <thread>
 #include <chrono>
@@ -11,30 +12,11 @@
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "XperiaEmuCore", __VA_ARGS__)
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, "XperiaEmuCore", __VA_ARGS__)
 
-// Definiciones estándar de la API Libretro
 struct retro_game_info {
     const char *path;
     const void *data;
     size_t size;
     const char *meta;
-};
-
-struct retro_game_geometry {
-    unsigned base_width;
-    unsigned base_height;
-    unsigned max_width;
-    unsigned max_height;
-    float aspect_ratio;
-};
-
-struct retro_system_timing {
-    double fps;
-    double sample_rate;
-};
-
-struct retro_system_av_info {
-    struct retro_game_geometry geometry;
-    struct retro_system_timing timing;
 };
 
 typedef bool (*retro_environment_t)(unsigned cmd, void *data);
@@ -48,9 +30,9 @@ static ANativeWindow* emulatorWindow = nullptr;
 static std::atomic<bool> isRunning(false);
 static int16_t joypadState[16] = {0};
 static int16_t analogState[2][2] = {{0, 0}, {0, 0}};
-static unsigned pixelFormat = 0; // 0 = 0RGB1555, 1 = XRGB8888, 2 = RGB565
+static unsigned pixelFormat = 0;
+static std::string gSaveDir = "/data/local/tmp";
 
-// Callbacks desde el núcleo hacia Android
 static bool core_environment(unsigned cmd, void *data) {
     switch (cmd) {
         case 10: // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
@@ -61,7 +43,7 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         case 9:  // RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY
         case 31: // RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY
-            *static_cast<const char**>(data) = "/data/local/tmp";
+            *static_cast<const char**>(data) = gSaveDir.c_str();
             return true;
         default:
             return false;
@@ -75,9 +57,9 @@ static void core_video_refresh(const void *data, unsigned width, unsigned height
     ANativeWindow_Buffer buffer;
     if (ANativeWindow_lock(emulatorWindow, &buffer, nullptr) == 0) {
         uint32_t* dst = static_cast<uint32_t*>(buffer.bits);
+        const uint8_t* srcRow = static_cast<const uint8_t*>(data);
 
-        if (pixelFormat == 2) { // RGB565 (Formato estándar de PCSX-ReARMed)
-            const uint8_t* srcRow = static_cast<const uint8_t*>(data);
+        if (pixelFormat == 2) { // RGB565
             for (unsigned y = 0; y < height; y++) {
                 const uint16_t* src = reinterpret_cast<const uint16_t*>(srcRow + y * pitch);
                 uint32_t* dstRow = dst + y * buffer.stride;
@@ -89,8 +71,7 @@ static void core_video_refresh(const void *data, unsigned width, unsigned height
                     dstRow[x] = 0xFF000000 | (b << 16) | (g << 8) | r;
                 }
             }
-        } else { // XRGB8888
-            const uint8_t* srcRow = static_cast<const uint8_t*>(data);
+        } else if (pixelFormat == 1) { // XRGB8888
             for (unsigned y = 0; y < height; y++) {
                 const uint32_t* src = reinterpret_cast<const uint32_t*>(srcRow + y * pitch);
                 uint32_t* dstRow = dst + y * buffer.stride;
@@ -99,6 +80,18 @@ static void core_video_refresh(const void *data, unsigned width, unsigned height
                     uint8_t r = (p >> 16) & 0xFF;
                     uint8_t g = (p >> 8) & 0xFF;
                     uint8_t b = p & 0xFF;
+                    dstRow[x] = 0xFF000000 | (b << 16) | (g << 8) | r;
+                }
+            }
+        } else { // 0RGB1555 (Formato por defecto al iniciar Libretro)
+            for (unsigned y = 0; y < height; y++) {
+                const uint16_t* src = reinterpret_cast<const uint16_t*>(srcRow + y * pitch);
+                uint32_t* dstRow = dst + y * buffer.stride;
+                for (unsigned x = 0; x < width; x++) {
+                    uint16_t p = src[x];
+                    uint8_t r = ((p >> 10) & 0x1F) * 255 / 31;
+                    uint8_t g = ((p >> 5) & 0x1F) * 255 / 31;
+                    uint8_t b = (p & 0x1F) * 255 / 31;
                     dstRow[x] = 0xFF000000 | (b << 16) | (g << 8) | r;
                 }
             }
@@ -113,12 +106,8 @@ static void core_input_poll(void) {}
 
 static int16_t core_input_state(unsigned port, unsigned device, unsigned index, unsigned id) {
     if (port != 0) return 0;
-    if (device == 1 && id < 16) { // RETRO_DEVICE_JOYPAD
-        return joypadState[id];
-    }
-    if (device == 5 && index < 2 && id < 2) { // RETRO_DEVICE_ANALOG (Touchpads Xperia Play)
-        return analogState[index][id];
-    }
+    if (device == 1 && id < 16) return joypadState[id];
+    if (device == 5 && index < 2 && id < 2) return analogState[index][id];
     return 0;
 }
 
@@ -135,19 +124,22 @@ static void drawFallbackBlueScreen() {
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
-        JNIEnv* env, jobject, jobject surface, jstring romPath, jstring coreLibPath) {
+        JNIEnv* env, jobject, jobject surface, jstring romPath, jstring coreLibPath, jstring saveDir) {
 
     const char* rom = env->GetStringUTFChars(romPath, nullptr);
     const char* corePath = env->GetStringUTFChars(coreLibPath, nullptr);
+    const char* sDir = env->GetStringUTFChars(saveDir, nullptr);
+    gSaveDir = sDir;
     emulatorWindow = ANativeWindow_fromSurface(env, surface);
     isRunning = true;
 
     void* handle = dlopen(corePath, RTLD_LAZY);
     if (!handle || strlen(rom) == 0) {
-        LOGE("Sin ROM cargada o núcleo no encontrado (%s). Mostrando pantalla base.", dlerror());
+        LOGE("Sin ROM o núcleo no cargado: %s", dlerror());
         drawFallbackBlueScreen();
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
+        env->ReleaseStringUTFChars(saveDir, sDir);
         return;
     }
 
@@ -172,23 +164,23 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
     retro_init();
     if (retro_set_controller_port_device) {
-        retro_set_controller_port_device(0, 5); // Activa DualShock / Touchpads analógicos
+        retro_set_controller_port_device(0, 5);
     }
 
     struct retro_game_info gameInfo = { rom, nullptr, 0, nullptr };
     if (retro_load_game && retro_load_game(&gameInfo)) {
-        LOGI("Juego cargado exitosamente: %s", rom);
+        LOGI("Juego cargado: %s", rom);
         while (isRunning) {
             auto frameStart = std::chrono::steady_clock::now();
             retro_run();
             auto elapsed = std::chrono::steady_clock::now() - frameStart;
-            auto target = std::chrono::microseconds(16666); // ~60 FPS
+            auto target = std::chrono::microseconds(16666);
             if (elapsed < target) {
                 std::this_thread::sleep_for(target - elapsed);
             }
         }
     } else {
-        LOGE("No se pudo abrir el archivo de juego: %s", rom);
+        LOGE("Fallo al abrir juego: %s", rom);
         drawFallbackBlueScreen();
     }
 
@@ -196,14 +188,13 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     dlclose(handle);
     env->ReleaseStringUTFChars(romPath, rom);
     env->ReleaseStringUTFChars(coreLibPath, corePath);
+    env->ReleaseStringUTFChars(saveDir, sDir);
 }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_sendKeyEvent(
         JNIEnv*, jobject, jint keyCode, jboolean isPressed) {
-    if (keyCode >= 0 && keyCode < 16) {
-        joypadState[keyCode] = isPressed ? 1 : 0;
-    }
+    if (keyCode >= 0 && keyCode < 16) joypadState[keyCode] = isPressed ? 1 : 0;
 }
 
 extern "C" JNIEXPORT void JNICALL
