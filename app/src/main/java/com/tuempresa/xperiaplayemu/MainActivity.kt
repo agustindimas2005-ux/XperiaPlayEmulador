@@ -1,6 +1,5 @@
 package com.tuempresa.xperiaplayemu
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color
 import android.os.Build
@@ -8,13 +7,13 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
-import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -35,10 +34,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     private lateinit var loadingBox: LinearLayout
     private lateinit var txtOverlay: TextView
-    private lateinit var editor: ControlsEditor
+    private lateinit var gamepadView: GamepadOverlayView
     private var vibrateEnabled = false
-    private var buttonAlpha = 0.75f
-    private var showTouchpads = true
     private var biosPath = ""
     private var systemPath = ""
     private var gamePath = ""
@@ -50,21 +47,60 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         loadingBox = findViewById(R.id.loading_box)
         txtOverlay = findViewById(R.id.txt_emu_overlay)
-        editor = ControlsEditor(this)
-        editor.setup()
+        gamepadView = findViewById(R.id.gamepad_overlay)
 
         val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
         vibrateEnabled = prefs.getBoolean("vibrate", false)
-        buttonAlpha = prefs.getInt("opacity", 75) / 100f
-        showTouchpads = prefs.getBoolean("show_touchpads", true)
+        gamepadView.globalAlpha = prefs.getInt("opacity", 75) / 100f
+        gamepadView.showAnalogs = prefs.getBoolean("show_touchpads", true)
 
         biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
         systemPath = intent.getStringExtra("SYSTEM_PATH") ?: ""
         gamePath = intent.getStringExtra("GAME_PATH") ?: ""
 
         findViewById<SurfaceView>(R.id.emulator_screen).holder.addCallback(this)
-        setupVirtualControls()
-        setupTouchpads()
+        setupGamepadCallbacks()
+    }
+
+    private fun setupGamepadCallbacks() {
+        val editPanel = findViewById<LinearLayout>(R.id.edit_panel)
+        val txtScale = findViewById<TextView>(R.id.txt_live_scale)
+        val seekScale = findViewById<SeekBar>(R.id.seek_live_scale)
+
+        gamepadView.onButtonEvent = { retroId, pressed ->
+            if (pressed) triggerHaptic()
+            sendKeyEvent(retroId, pressed)
+        }
+        gamepadView.onAnalogEvent = { padId, nx, ny, active ->
+            sendTouchpadEvent(padId, nx, ny, active)
+        }
+        gamepadView.onEditToggle = { editing ->
+            editPanel.visibility = if (editing) View.VISIBLE else View.GONE
+        }
+        gamepadView.onItemSelected = { item ->
+            val pct = (item.scale * 100).toInt()
+            seekScale.progress = (pct - 60).coerceIn(0, 90)
+            txtScale.text = "${item.id.label} | Tamaño: $pct%"
+        }
+
+        seekScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val item = gamepadView.selectedItem ?: return
+                val pct = 60 + progress
+                item.scale = pct / 100f
+                txtScale.text = "${item.id.label} | Tamaño: $pct%"
+                gamepadView.saveLayout()
+                gamepadView.invalidate()
+            }
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {}
+        })
+
+        findViewById<Button>(R.id.btn_reset_layout).setOnClickListener {
+            gamepadView.resetToDefaultPositions(loadSaved = false)
+            gamepadView.saveLayout()
+        }
     }
 
     private fun triggerHaptic() {
@@ -72,8 +108,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
         } else { @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as Vibrator }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vib.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE))
-        else { @Suppress("DEPRECATION") vib.vibrate(25) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vib.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE))
+        else { @Suppress("DEPRECATION") vib.vibrate(20) }
     }
 
     private fun hideSystemBars() {
@@ -81,63 +117,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val c = WindowInsetsControllerCompat(window, window.decorView)
         c.hide(WindowInsetsCompat.Type.systemBars())
         c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupVirtualControls() {
-        val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
-        val map = mapOf(
-            R.id.btn_up to 4, R.id.btn_down to 5, R.id.btn_left to 6, R.id.btn_right to 7,
-            R.id.btn_cross to 0, R.id.btn_circle to 8, R.id.btn_square to 1, R.id.btn_triangle to 9,
-            R.id.btn_l to 10, R.id.btn_r to 11, R.id.btn_select to 2, R.id.btn_start to 3, R.id.btn_menu to 14
-        )
-        for ((viewId, retroId) in map) {
-            val btn = findViewById<Button>(viewId)
-            btn.alpha = buttonAlpha
-            var dX = 0f; var dY = 0f
-            btn.setOnTouchListener { v, ev ->
-                if (editor.isEditMode && retroId != 14) {
-                    val target = if (viewId == R.id.btn_select || viewId == R.id.btn_start) findViewById<View>(R.id.center_bar) else v
-                    when (ev.action) {
-                        MotionEvent.ACTION_DOWN -> { editor.selectControlForEdit(target); dX = target.x - ev.rawX; dY = target.y - ev.rawY }
-                        MotionEvent.ACTION_MOVE -> { target.x = ev.rawX + dX; target.y = ev.rawY + dY }
-                        MotionEvent.ACTION_UP -> prefs.edit().putFloat("pos_x_${target.id}", target.x).putFloat("pos_y_${target.id}", target.y).apply()
-                    }
-                    return@setOnTouchListener true
-                }
-                when (ev.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.alpha = (buttonAlpha + 0.25f).coerceAtMost(1.0f); triggerHaptic()
-                        if (retroId == 14) editor.toggle { setupTouchpads() } else sendKeyEvent(retroId, true)
-                    }
-                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { v.alpha = buttonAlpha; if (retroId != 14) sendKeyEvent(retroId, false) }
-                }
-                true
-            }
-        }
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private fun setupTouchpads() {
-        val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
-        val pads = listOf(findViewById<AnalogStickView>(R.id.touchpad_left) to 0, findViewById<AnalogStickView>(R.id.touchpad_right) to 1)
-        for ((pad, id) in pads) {
-            if (!showTouchpads) { pad.visibility = View.GONE; continue }
-            pad.alpha = buttonAlpha
-            pad.onMoveListener = { nx, ny, active -> sendTouchpadEvent(id, nx, ny, active) }
-            var dX = 0f; var dY = 0f
-            pad.setOnTouchListener { v, ev ->
-                if (editor.isEditMode) {
-                    when (ev.action) {
-                        MotionEvent.ACTION_DOWN -> { editor.selectControlForEdit(v); dX = v.x - ev.rawX; dY = v.y - ev.rawY }
-                        MotionEvent.ACTION_MOVE -> { v.x = ev.rawX + dX; v.y = ev.rawY + dY }
-                        MotionEvent.ACTION_UP -> prefs.edit().putFloat("pos_x_${v.id}", v.x).putFloat("pos_y_${v.id}", v.y).apply()
-                    }
-                    return@setOnTouchListener true
-                }
-                false // Deja que AnalogStickView maneje la palanca móvil
-            }
-        }
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -153,21 +132,17 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
             } catch (_: Exception) {}
         }
         Thread(null, {
-            // Revisar cada 150ms hasta que arranque (sin esperar 1.5s fijos)
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
             val checkRunnable = object : Runnable {
                 override fun run() {
                     val st = getCoreStatus()
-                    if (st.startsWith("OK")) {
-                        loadingBox.visibility = View.GONE
-                    } else if (st.startsWith("Rechazado") || st.startsWith("Error")) {
+                    if (st.startsWith("OK")) loadingBox.visibility = View.GONE
+                    else if (st.startsWith("Rechazado") || st.startsWith("Error")) {
                         txtOverlay.setTextColor(Color.parseColor("#FF6666")); txtOverlay.text = st
-                    } else {
-                        handler.postDelayed(this, 150)
-                    }
+                    } else handler.postDelayed(this, 100)
                 }
             }
-            handler.postDelayed(checkRunnable, 150)
+            handler.postDelayed(checkRunnable, 100)
             startEmulatorCore(holder.surface, targetGame, corePath, filesDir.absolutePath)
         }, "EmuCoreThread", 8 * 1024 * 1024).start()
     }
