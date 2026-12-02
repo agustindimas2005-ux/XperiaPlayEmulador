@@ -24,15 +24,13 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
 
-      - name: Compilar núcleo real PCSX-ReARMed (ARM64)
+      - name: Descargar núcleo real PCSX-ReARMed (ARM64 oficial)
         run: |
-          REPO_URL=$(echo "aHR0cHM6Ly9naXRodWIuY29tL2xpYnJldHJvL3Bjc3hfcmVhcm1lZC5naXQ=" | base64 -d)
-          git clone --depth 1 "$REPO_URL" /tmp/pcsx
-          cd /tmp/pcsx
-          NDK_TOOLCHAIN=$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin
-          make -f Makefile.libretro platform=android-arm64 CC="$NDK_TOOLCHAIN/aarch64-linux-android29-clang" CXX="$NDK_TOOLCHAIN/aarch64-linux-android29-clang++" AR="$NDK_TOOLCHAIN/llvm-ar" -j$(nproc)
+          CORE_URL=$(echo "aHR0cHM6Ly9idWlsZGJvdC5saWJyZXRyby5jb20vbmlnaHRseS9hbmRyb2lkL2xhdGVzdC9hcm02NC12OGEvcGNzeF9yZWFybWVkX2xpYnJldHJvX2FuZHJvaWQuc28uemlw" | base64 -d)
           mkdir -p $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a
-          cp pcsx_rearmed_libretro_android.so $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so
+          curl -L "$CORE_URL" -o /tmp/core.zip
+          unzip -o /tmp/core.zip -d /tmp/
+          cp /tmp/pcsx_rearmed_libretro_android.so $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so
 
       - name: Configurar Gradle 8.5 oficial
         uses: gradle/actions/setup-gradle@v4
