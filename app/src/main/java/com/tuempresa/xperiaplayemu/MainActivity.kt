@@ -1,164 +1,90 @@
 package com.tuempresa.xperiaplayemu
 
-import android.app.AlertDialog
+import android.annotation.SuppressLint
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.Settings
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
 import android.widget.Button
-import android.widget.CheckBox
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 
-class LauncherActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
-    private lateinit var txtStatus: TextView
-    private var selectedBiosPath: String = ""
-    private var selectedSystemPath: String = ""
-    private var selectedGamePath: String = ""
-
-    private fun resolveRealPath(uri: Uri): String {
-        val docId = uri.lastPathSegment ?: return ""
-        if (docId.startsWith("primary:")) {
-            val relPath = docId.substringAfter("primary:")
-            return "${Environment.getExternalStorageDirectory().absolutePath}/$relPath"
-        }
-        val path = uri.path ?: return ""
-        if (path.contains("/document/primary:")) {
-            val relPath = path.substringAfter("/document/primary:")
-            return "${Environment.getExternalStorageDirectory().absolutePath}/$relPath"
-        }
-        return ""
+    companion object {
+        init { System.loadLibrary("native-lib") }
     }
 
-    private val pickBiosLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val realPath = resolveRealPath(it)
-            if (realPath.isNotEmpty() && File(realPath).exists()) {
-                selectedBiosPath = realPath
-                updateStatusText()
-            } else {
-                Toast.makeText(this, "Usa el almacenamiento interno para elegir la BIOS", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+    external fun startEmulatorCore(surface: Surface, romPath: String, coreLibPath: String, saveDir: String)
+    external fun getCoreStatus(): String
+    external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
+    external fun sendTouchpadEvent(padId: Int, x: Float, y: Float, isTouching: Boolean)
+    external fun sendScreenTouch(x: Float, y: Float, action: Int)
+    external fun stopEmulatorCore()
 
-    private val pickSystemLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val realPath = resolveRealPath(it)
-            if (realPath.isNotEmpty()) {
-                selectedSystemPath = realPath
-                updateStatusText()
-            }
-        }
-    }
-
-    private val pickGameLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        uri?.let {
-            val realPath = resolveRealPath(it)
-            if (realPath.isNotEmpty() && File(realPath).exists()) {
-                selectedGamePath = realPath
-                updateStatusText()
-            } else {
-                Toast.makeText(this, "Selecciona el juego desde la memoria interna", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+    private lateinit var txtOverlay: TextView
+    private var vibrateEnabled = true
+    private var buttonAlpha = 0.6f
+    private var biosPath = ""
+    private var systemPath = ""
+    private var gamePath = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hideSystemBars()
-        setContentView(R.layout.activity_launcher)
+        setContentView(R.layout.activity_main)
 
-        checkStoragePermission()
+        // Limpiar cualquier archivo grande copiado por versiones anteriores
+        filesDir.listFiles()?.forEach {
+            if (it.isFile && it.length() > 1024 * 1024) it.delete()
+        }
 
+        txtOverlay = findViewById(R.id.txt_emu_overlay)
         val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
-        txtStatus = findViewById(R.id.txt_status)
+        vibrateEnabled = prefs.getBoolean("vibrate", true)
+        buttonAlpha = prefs.getInt("opacity", 60) / 100f
+        val showTouchpads = prefs.getBoolean("show_touchpads", true)
 
-        val chkVibrate = findViewById<CheckBox>(R.id.chk_vibrate)
-        val chkTouchpads = findViewById<CheckBox>(R.id.chk_touchpads)
-        val seekOpacity = findViewById<SeekBar>(R.id.seek_opacity)
+        biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
+        systemPath = intent.getStringExtra("SYSTEM_PATH") ?: ""
+        gamePath = intent.getStringExtra("GAME_PATH") ?: ""
 
-        chkVibrate.isChecked = prefs.getBoolean("vibrate", true)
-        chkTouchpads.isChecked = prefs.getBoolean("show_touchpads", true)
-        seekOpacity.progress = prefs.getInt("opacity", 60)
-        selectedBiosPath = prefs.getString("bios_path", "") ?: ""
-        selectedSystemPath = prefs.getString("system_path", "") ?: ""
-        selectedGamePath = prefs.getString("game_path", "") ?: ""
-        updateStatusText()
+        val surfaceView = findViewById<SurfaceView>(R.id.emulator_screen)
+        surfaceView.holder.addCallback(this)
 
-        findViewById<Button>(R.id.btn_select_bios).setOnClickListener {
-            pickBiosLauncher.launch(arrayOf("*/*"))
-        }
-
-        findViewById<Button>(R.id.btn_select_game).setOnClickListener {
-            pickGameLauncher.launch(arrayOf("*/*"))
-        }
-
-        findViewById<Button>(R.id.btn_select_system).setOnClickListener {
-            pickSystemLauncher.launch(arrayOf("*/*"))
-        }
-
-        findViewById<Button>(R.id.btn_developer).setOnClickListener {
-            val developerName = "Creado por Ti (Xperia Play Emu Team)"
-            AlertDialog.Builder(this)
-                .setTitle("Acerca del Desarrollador")
-                .setMessage("Xperia Play Emulator v1.0\n\nDesarrollador:\n$developerName\n\nMotor gráfico y controles nativos en Kotlin & C++.")
-                .setPositiveButton("Cerrar", null)
-                .show()
-        }
-
-        findViewById<Button>(R.id.btn_launch_emu).setOnClickListener {
-            prefs.edit()
-                .putBoolean("vibrate", chkVibrate.isChecked)
-                .putBoolean("show_touchpads", chkTouchpads.isChecked)
-                .putInt("opacity", seekOpacity.progress.coerceAtLeast(15))
-                .putString("bios_path", selectedBiosPath)
-                .putString("system_path", selectedSystemPath)
-                .putString("game_path", selectedGamePath)
-                .apply()
-
-            val intent = Intent(this, MainActivity::class.java).apply {
-                putExtra("BIOS_PATH", selectedBiosPath)
-                putExtra("SYSTEM_PATH", selectedSystemPath)
-                putExtra("GAME_PATH", selectedGamePath)
-            }
-            startActivity(intent)
-        }
+        setupVirtualControls()
+        setupTouchpads(showTouchpads)
+        setupScreenTouch(surfaceView)
     }
 
-    private fun checkStoragePermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            if (!Environment.isExternalStorageManager()) {
-                AlertDialog.Builder(this)
-                    .setTitle("Permiso de Almacenamiento Directo")
-                    .setMessage("Para ejecutar los juegos directamente sin copiarlos ni ocupar espacio extra, activa el acceso a todos los archivos para Xperia Play Emu.")
-                    .setPositiveButton("Activar") { _, _ ->
-                        val intent = Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION).apply {
-                            data = Uri.parse("package:$packageName")
-                        }
-                        startActivity(intent)
-                    }
-                    .setNegativeButton("Cancelar", null)
-                    .show()
-            }
+    private fun triggerHaptic() {
+        if (!vibrateEnabled) return
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+            manager.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
         }
-    }
-
-    private fun updateStatusText() {
-        val biosName = if (selectedBiosPath.isNotEmpty()) File(selectedBiosPath).name else "Sin cargar"
-        val gameName = if (selectedGamePath.isNotEmpty()) File(selectedGamePath).name else "Ninguno"
-        txtStatus.text = "BIOS: $biosName  |  Juego: $gameName"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vibrator.vibrate(VibrationEffect.createOneShot(25, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(25)
+        }
     }
 
     private fun hideSystemBars() {
@@ -167,4 +93,116 @@ class LauncherActivity : AppCompatActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupVirtualControls() {
+        val buttonMap = mapOf(
+            R.id.btn_up to 4, R.id.btn_down to 5, R.id.btn_left to 6, R.id.btn_right to 7,
+            R.id.btn_cross to 0, R.id.btn_circle to 8, R.id.btn_square to 1, R.id.btn_triangle to 9,
+            R.id.btn_l to 10, R.id.btn_r to 11, R.id.btn_select to 2, R.id.btn_start to 3,
+            R.id.btn_back to 12, R.id.btn_home to 13, R.id.btn_menu to 14
+        )
+        for ((viewId, retroId) in buttonMap) {
+            val btn = findViewById<Button>(viewId)
+            btn.alpha = buttonAlpha
+            btn.setOnTouchListener { v, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        v.alpha = (buttonAlpha + 0.35f).coerceAtMost(1.0f)
+                        triggerHaptic()
+                        when (retroId) {
+                            12, 13 -> { stopEmulatorCore(); finish() }
+                            14 -> Toast.makeText(this, getCoreStatus(), Toast.LENGTH_LONG).show()
+                            else -> sendKeyEvent(retroId, true)
+                        }
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        v.alpha = buttonAlpha
+                        if (retroId < 12) sendKeyEvent(retroId, false)
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupTouchpads(showTouchpads: Boolean) {
+        val leftPad = findViewById<View>(R.id.touchpad_left)
+        val rightPad = findViewById<View>(R.id.touchpad_right)
+        if (!showTouchpads) { leftPad.visibility = View.GONE; rightPad.visibility = View.GONE; return }
+
+        leftPad.alpha = (buttonAlpha * 0.7f).coerceAtLeast(0.15f)
+        rightPad.alpha = (buttonAlpha * 0.7f).coerceAtLeast(0.15f)
+        val padListener = { padId: Int ->
+            View.OnTouchListener { view, event ->
+                val normX = ((event.x / view.width) * 2f - 1f).coerceIn(-1f, 1f)
+                val normY = ((event.y / view.height) * 2f - 1f).coerceIn(-1f, 1f)
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                        view.alpha = (buttonAlpha + 0.25f).coerceAtMost(0.95f)
+                        sendTouchpadEvent(padId, normX, normY, true)
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        view.alpha = (buttonAlpha * 0.7f).coerceAtLeast(0.15f)
+                        sendTouchpadEvent(padId, 0f, 0f, false)
+                    }
+                }
+                true
+            }
+        }
+        leftPad.setOnTouchListener(padListener(0))
+        rightPad.setOnTouchListener(padListener(1))
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun setupScreenTouch(surfaceView: SurfaceView) {
+        surfaceView.setOnTouchListener { view, event ->
+            val scaledX = (event.x / view.width) * 854f
+            val scaledY = (event.y / view.height) * 480f
+            sendScreenTouch(scaledX, scaledY, event.actionMasked)
+            true
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        val targetGamePath = if (gamePath.isNotEmpty()) gamePath else systemPath
+        val corePath = "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
+        val savePath = filesDir.absolutePath
+
+        if (targetGamePath.isEmpty() || !File(targetGamePath).exists()) {
+            txtOverlay.setTextColor(Color.YELLOW)
+            txtOverlay.text = "No se encontró el archivo del juego.\nAsegúrate de dar permiso de almacenamiento y elegirlo desde la memoria interna.\n\nPulsa BACK para volver."
+            return
+        }
+
+        // Registrar BIOS (solo 512 KB) si se seleccionó
+        if (biosPath.isNotEmpty() && File(biosPath).exists()) {
+            try {
+                val biosBytes = File(biosPath).readBytes()
+                File(filesDir, "scph1001.bin").writeBytes(biosBytes)
+                File(filesDir, "scph5501.bin").writeBytes(biosBytes)
+            } catch (_: Exception) {}
+        }
+
+        txtOverlay.setTextColor(Color.CYAN)
+        txtOverlay.text = "Iniciando juego directamente desde almacenamiento..."
+
+        Thread {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                val status = getCoreStatus()
+                if (status.startsWith("OK")) {
+                    txtOverlay.visibility = View.GONE
+                } else {
+                    txtOverlay.setTextColor(Color.parseColor("#FF6666"))
+                    txtOverlay.text = "Aviso del motor:\n$status\n\nPulsa BACK para volver."
+                }
+            }, 1200)
+
+            startEmulatorCore(holder.surface, targetGamePath, corePath, savePath)
+        }.start()
+    }
+
+    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+    override fun surfaceDestroyed(holder: SurfaceHolder) { stopEmulatorCore() }
 }
