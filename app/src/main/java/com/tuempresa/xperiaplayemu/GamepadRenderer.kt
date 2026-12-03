@@ -7,7 +7,7 @@ enum class ControlId(val label: String, val retroId: Int, val isAnalog: Boolean 
     STICK_L("L-STICK", 0, true), STICK_R("R-STICK", 1, true),
     L1("L1", 10, false, true), R1("R1", 11, false, true),
     L2("L2", 12, false, true), R2("R2", 13, false, true),
-    SELECT("SELECT", 2, false, true), START("START", 3, false, true), EDIT("EDITAR PAD", 14, false, true)
+    SELECT("SELECT", 2, false, true), START("START", 3, false, true), MENU("⚙ AJUSTES", 14, false, true)
 }
 
 data class ControlItem(val id: ControlId, var cx: Float, var cy: Float, var scale: Float = 1.3f)
@@ -53,13 +53,13 @@ object GamepadRenderer {
             }
             else -> {
                 val isTrigger = (it.id == ControlId.L1 || it.id == ControlId.R1 || it.id == ControlId.L2 || it.id == ControlId.R2)
-                val w = if (isTrigger) r * 2.1f else r * 1.95f; val h = r * 0.90f
-                val lbl = if (it.id == ControlId.EDIT && edit) "LISTO ✓" else it.id.label
-                val col = if (it.id == ControlId.EDIT) Color.CYAN else Color.WHITE
+                val w = if (isTrigger) r * 2.1f else r * 2.0f; val h = r * 0.90f
+                val lbl = if (it.id == ControlId.MENU && edit) "LISTO ✓" else it.id.label
+                val col = if (it.id == ControlId.MENU) Color.CYAN else Color.WHITE
                 cfg(pressed.contains(it.id.retroId), a, sel, col)
                 val rc = RectF(it.cx - w / 2f, it.cy - h / 2f, it.cx + w / 2f, it.cy + h / 2f)
                 c.drawRoundRect(rc, h / 2f, h / 2f, fillP); c.drawRoundRect(rc, h / 2f, h / 2f, strokeP)
-                textP.textSize = h * 0.42f; textP.color = Color.argb(a, Color.red(col), Color.green(col), Color.blue(col))
+                textP.textSize = h * 0.40f; textP.color = Color.argb(a, Color.red(col), Color.green(col), Color.blue(col))
                 c.drawText(lbl, it.cx, it.cy + h * 0.15f, textP)
             }
         }
