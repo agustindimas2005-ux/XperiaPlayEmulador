@@ -117,19 +117,19 @@ extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_
     auto retro_set_input_state = (void (*)(retro_input_state_t))dlsym(handle, "retro_set_input_state");
     auto retro_load_game = (bool (*)(const struct retro_game_info*))dlsym(handle, "retro_load_game");
     auto retro_run = (void (*)(void))dlsym(handle, "retro_run");
+    auto retro_set_controller_port_device = (void (*)(unsigned, unsigned))dlsym(handle, "retro_set_controller_port_device");
     retro_set_environment(core_environment); retro_set_video_refresh(core_video_refresh);
     retro_set_audio_sample(core_audio_sample); retro_set_audio_sample_batch(core_audio_sample_batch);
     retro_set_input_poll(core_input_poll); retro_set_input_state(core_input_state);
     retro_init();
+    if (retro_set_controller_port_device) retro_set_controller_port_device(0, 5); // Modo DualShock con Joysticks activos
     struct retro_game_info gameInfo = { rom, nullptr, 0, nullptr };
     if (retro_load_game && retro_load_game(&gameInfo)) {
         lastStatusMsg = "OK: Juego ejecutándose";
         auto nextFrameTime = std::chrono::steady_clock::now();
         while (isRunning) {
             retro_run();
-            audioMutex.lock();
-            size_t qSize = audioRingBuffer.size();
-            audioMutex.unlock();
+            audioMutex.lock(); size_t qSize = audioRingBuffer.size(); audioMutex.unlock();
             long stepMicros = 16666;
             if (qSize < 10240) stepMicros = 14800;
             else if (qSize > 18432) stepMicros = 18200;
