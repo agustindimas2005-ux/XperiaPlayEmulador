@@ -22,19 +22,29 @@ typedef int16_t (*retro_input_state_t)(unsigned port, unsigned device, unsigned 
 static ANativeWindow* emulatorWindow = nullptr;
 static std::mutex windowMutex;
 static std::atomic<bool> isRunning(false);
+static std::atomic<bool> analogModeEnabled(true);
+static std::atomic<bool> varUpdated(true);
 static int16_t joypadState[16] = {0};
 static int16_t analogState[2][2] = {{0, 0}, {0, 0}};
 static unsigned pixelFormat = 0, lastW = 0, lastH = 0;
 static std::string gSaveDir = "/data/local/tmp", lastStatusMsg = "Iniciando...";
+static void (*fnSetDevice)(unsigned, unsigned) = nullptr;
 
 static bool core_environment(unsigned cmd, void *data) {
     unsigned baseCmd = cmd & ~0x10000;
     if (baseCmd == 3 && data) { *static_cast<bool*>(data) = true; return true; }
     if ((baseCmd == 9 || baseCmd == 31 || baseCmd == 32) && data) { *static_cast<const char**>(data) = gSaveDir.c_str(); return true; }
     if (baseCmd == 10 && data) { pixelFormat = *static_cast<unsigned*>(data); return true; }
-    if (baseCmd == 15 && data) { static_cast<retro_variable*>(data)->value = nullptr; return false; }
+    if (baseCmd == 15 && data) {
+        auto* var = static_cast<retro_variable*>(data);
+        if (var->key && strcmp(var->key, "pcsx_rearmed_pad1type") == 0) {
+            var->value = analogModeEnabled ? "analog" : "standard";
+            return true;
+        }
+        var->value = nullptr; return false;
+    }
     if (baseCmd == 16) return true;
-    if (baseCmd == 17 && data) { *static_cast<bool*>(data) = false; return true; }
+    if (baseCmd == 17 && data) { *static_cast<bool*>(data) = varUpdated.exchange(false); return true; }
     if (baseCmd == 24 && data) { *static_cast<uint64_t*>(data) = (1 << 1) | (1 << 5); return true; }
     return false;
 }
@@ -97,6 +107,12 @@ static int16_t core_input_state(unsigned p, unsigned dev, unsigned idx, unsigned
 
 extern "C" JNIEXPORT jstring JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_getCoreStatus(JNIEnv* env, jobject) { return env->NewStringUTF(lastStatusMsg.c_str()); }
 
+extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_setAnalogMode(JNIEnv*, jobject, jboolean enabled) {
+    analogModeEnabled = enabled;
+    varUpdated = true;
+    if (fnSetDevice) fnSetDevice(0, enabled ? 5 : 1);
+}
+
 extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(JNIEnv* env, jobject, jobject surface, jstring romPath, jstring coreLibPath, jstring saveDir) {
     setpriority(PRIO_PROCESS, 0, -16);
     const char* rom = env->GetStringUTFChars(romPath, nullptr);
@@ -117,12 +133,12 @@ extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_
     auto retro_set_input_state = (void (*)(retro_input_state_t))dlsym(handle, "retro_set_input_state");
     auto retro_load_game = (bool (*)(const struct retro_game_info*))dlsym(handle, "retro_load_game");
     auto retro_run = (void (*)(void))dlsym(handle, "retro_run");
-    auto retro_set_controller_port_device = (void (*)(unsigned, unsigned))dlsym(handle, "retro_set_controller_port_device");
+    fnSetDevice = (void (*)(unsigned, unsigned))dlsym(handle, "retro_set_controller_port_device");
     retro_set_environment(core_environment); retro_set_video_refresh(core_video_refresh);
     retro_set_audio_sample(core_audio_sample); retro_set_audio_sample_batch(core_audio_sample_batch);
     retro_set_input_poll(core_input_poll); retro_set_input_state(core_input_state);
     retro_init();
-    if (retro_set_controller_port_device) retro_set_controller_port_device(0, 5); // Modo DualShock con Joysticks activos
+    if (fnSetDevice) fnSetDevice(0, analogModeEnabled ? 5 : 1);
     struct retro_game_info gameInfo = { rom, nullptr, 0, nullptr };
     if (retro_load_game && retro_load_game(&gameInfo)) {
         lastStatusMsg = "OK: Juego ejecutándose";
@@ -139,6 +155,7 @@ extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_
             else nextFrameTime = now;
         }
     } else { lastStatusMsg = std::string("Rechazado: ") + rom; }
+    fnSetDevice = nullptr;
     if (retro_deinit) retro_deinit(); dlclose(handle); shutdownOpenSL();
     env->ReleaseStringUTFChars(romPath, rom); env->ReleaseStringUTFChars(coreLibPath, corePath); env->ReleaseStringUTFChars(saveDir, sDir);
 }
