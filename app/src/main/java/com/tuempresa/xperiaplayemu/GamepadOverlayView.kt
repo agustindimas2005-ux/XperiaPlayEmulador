@@ -92,9 +92,10 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
-                pointers.remove(pid)?.let {
-                    if (it.first.isAnalog) { sticks[it.first.retroId].set(0f, 0f); onAnalogEvent?.invoke(it.first.retroId, 0f, 0f, false) }
-                    else if (it.second >= 0) { pressed.remove(it.second); onButtonEvent?.invoke(it.second, false) }
+                val removed = pointers.remove(pid)
+                if (removed != null) {
+                    if (removed.first.isAnalog) { sticks[removed.first.retroId].set(0f, 0f); onAnalogEvent?.invoke(removed.first.retroId, 0f, 0f, false) }
+                    else if (removed.second >= 0) { pressed.remove(removed.second); onButtonEvent?.invoke(removed.second, false) }
                 }
             }
         }
