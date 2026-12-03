@@ -1,5 +1,6 @@
 package com.tuempresa.xperiaplayemu
 
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.os.Build
@@ -15,6 +16,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -27,6 +29,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     external fun startEmulatorCore(surface: Surface, romPath: String, coreLibPath: String, saveDir: String)
     external fun getCoreStatus(): String
+    external fun setAnalogMode(enabled: Boolean)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(padId: Int, x: Float, y: Float, isTouching: Boolean)
     external fun sendScreenTouch(x: Float, y: Float, action: Int)
@@ -36,6 +39,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var txtOverlay: TextView
     private lateinit var gamepadView: GamepadOverlayView
     private var vibrateEnabled = false
+    private var analogEnabled = true
     private var biosPath = ""
     private var systemPath = ""
     private var gamePath = ""
@@ -51,6 +55,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
         vibrateEnabled = prefs.getBoolean("vibrate", false)
+        analogEnabled = prefs.getBoolean("ps1_analog", true)
         gamepadView.globalAlpha = prefs.getInt("opacity", 75) / 100f
         gamepadView.showAnalogs = prefs.getBoolean("show_touchpads", true)
 
@@ -62,21 +67,48 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setupGamepadCallbacks()
     }
 
+    private fun showInGameMenu() {
+        val analogLabel = if (analogEnabled) "🎮 Modo DualShock Analógico: ENCENDIDO" else "🎮 Modo DualShock Analógico: APAGADO"
+        val options = arrayOf(analogLabel, "📐 Editar Posición y Tamaño de Controles", "🔄 Restablecer Controles por Defecto")
+        AlertDialog.Builder(this)
+            .setTitle("Ajustes del Emulador")
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> {
+                        analogEnabled = !analogEnabled
+                        setAnalogMode(analogEnabled)
+                        getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE).edit().putBoolean("ps1_analog", analogEnabled).apply()
+                        Toast.makeText(this, if (analogEnabled) "Joysticks DualShock Encendidos" else "Joysticks Apagados (Modo Digital)", Toast.LENGTH_SHORT).show()
+                    }
+                    1 -> gamepadView.startEditMode()
+                    2 -> { gamepadView.resetToDefaultPositions(loadSaved = false); gamepadView.saveLayout() }
+                }
+            }
+            .setNegativeButton("Volver al Juego", null)
+            .show()
+    }
+
     private fun setupGamepadCallbacks() {
         val editPanel = findViewById<LinearLayout>(R.id.edit_panel)
         val txtScale = findViewById<TextView>(R.id.txt_live_scale)
         val seekScale = findViewById<SeekBar>(R.id.seek_live_scale)
 
+        gamepadView.onMenuButtonClick = { showInGameMenu() }
         gamepadView.onButtonEvent = { retroId, pressed ->
             if (pressed) triggerHaptic()
             sendKeyEvent(retroId, pressed)
         }
         gamepadView.onAnalogEvent = { padId, nx, ny, active ->
             sendTouchpadEvent(padId, nx, ny, active)
+            // Si el modo analogico esta apagado, el stick izquierdo mueve la cruceta
+            if (padId == 0 && !analogEnabled) {
+                sendKeyEvent(6, active && nx < -0.4f)
+                sendKeyEvent(7, active && nx > 0.4f)
+                sendKeyEvent(4, active && ny < -0.4f)
+                sendKeyEvent(5, active && ny > 0.4f)
+            }
         }
-        gamepadView.onEditToggle = { editing ->
-            editPanel.visibility = if (editing) View.VISIBLE else View.GONE
-        }
+        gamepadView.onEditToggle = { editing -> editPanel.visibility = if (editing) View.VISIBLE else View.GONE }
         gamepadView.onItemSelected = { item ->
             val pct = (item.scale * 100).toInt()
             seekScale.progress = (pct - 60).coerceIn(0, 90)
@@ -90,16 +122,14 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 val pct = 60 + progress
                 item.scale = pct / 100f
                 txtScale.text = "${item.id.label} | Tamaño: $pct%"
-                gamepadView.saveLayout()
-                gamepadView.invalidate()
+                gamepadView.saveLayout(); gamepadView.invalidate()
             }
             override fun onStartTrackingTouch(sb: SeekBar?) {}
             override fun onStopTrackingTouch(sb: SeekBar?) {}
         })
 
         findViewById<Button>(R.id.btn_reset_layout).setOnClickListener {
-            gamepadView.resetToDefaultPositions(loadSaved = false)
-            gamepadView.saveLayout()
+            gamepadView.resetToDefaultPositions(loadSaved = false); gamepadView.saveLayout()
         }
     }
 
@@ -131,6 +161,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 File(filesDir, "scph1001.bin").writeBytes(b); File(filesDir, "scph5501.bin").writeBytes(b)
             } catch (_: Exception) {}
         }
+        setAnalogMode(analogEnabled)
         Thread(null, {
             val handler = android.os.Handler(android.os.Looper.getMainLooper())
             val checkRunnable = object : Runnable {
