@@ -38,8 +38,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var loadingBox: LinearLayout
     private lateinit var txtOverlay: TextView
     private lateinit var gamepadView: GamepadOverlayView
+    private var xperiaEngine: XperiaOsEngine? = null
     private var vibrateEnabled = false
     private var analogEnabled = true
+    private var emuMode = "PS1"
     private var biosPath = ""
     private var systemPath = ""
     private var gamePath = ""
@@ -62,6 +64,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         gamepadView.globalAlpha = prefs.getInt("opacity", 75) / 100f
         gamepadView.showAnalogs = prefs.getBoolean("show_touchpads", true)
 
+        emuMode = intent.getStringExtra("EMU_MODE") ?: "PS1"
         biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
         systemPath = intent.getStringExtra("SYSTEM_PATH") ?: ""
         gamePath = intent.getStringExtra("GAME_PATH") ?: ""
@@ -139,9 +142,21 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        val game = if (gamePath.isNotEmpty()) gamePath else systemPath
+        if (emuMode == "XPERIA_OS") {
+            xperiaEngine = XperiaOsEngine(this)
+            Thread {
+                xperiaEngine?.startXperiaSystem(holder, systemPath) { msg, isError ->
+                    runOnUiThread {
+                        if (isError) { txtOverlay.setTextColor(Color.YELLOW); txtOverlay.text = msg }
+                        else { loadingBox.visibility = View.GONE }
+                    }
+                }
+            }.start()
+            return
+        }
+
         val core = "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
-        if (game.isEmpty() || !File(game).exists()) { txtOverlay.setTextColor(Color.YELLOW); txtOverlay.text = "No se encontró el juego."; return }
+        if (gamePath.isEmpty() || !File(gamePath).exists()) { txtOverlay.setTextColor(Color.YELLOW); txtOverlay.text = "No se encontró el juego PS1."; return }
         if (biosPath.isNotEmpty() && File(biosPath).exists()) {
             try { val b = File(biosPath).readBytes(); File(filesDir, "scph1001.bin").writeBytes(b); File(filesDir, "scph5501.bin").writeBytes(b) } catch (_: Exception) {}
         }
@@ -156,10 +171,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 }
             }
             uiHandler.postDelayed(r, 100)
-            startEmulatorCore(holder.surface, game, core, filesDir.absolutePath)
+            startEmulatorCore(holder.surface, gamePath, core, filesDir.absolutePath)
         }, "EmuCoreThread", 8 * 1024 * 1024).start()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
-    override fun surfaceDestroyed(holder: SurfaceHolder) { stopEmulatorCore() }
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        if (emuMode == "XPERIA_OS") xperiaEngine?.stop() else stopEmulatorCore()
+    }
 }
