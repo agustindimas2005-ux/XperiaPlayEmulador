@@ -11,6 +11,7 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
 
     var onButtonEvent: ((Int, Boolean) -> Unit)? = null
     var onAnalogEvent: ((Int, Float, Float, Boolean) -> Unit)? = null
+    var onMenuButtonClick: (() -> Unit)? = null
     var onEditToggle: ((Boolean) -> Unit)? = null
     var onItemSelected: ((ControlItem) -> Unit)? = null
 
@@ -35,14 +36,14 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
 
     fun resetToDefaultPositions(w: Float = width.toFloat(), h: Float = height.toFloat(), loadSaved: Boolean = false) {
         val prefs = context.getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
-        val s = 0.7f + (prefs.getInt("btn_scale", 60) / 100f) // 130% por defecto
+        val s = 0.7f + (prefs.getInt("btn_scale", 60) / 100f)
         val defs = listOf(
             ControlItem(ControlId.L1, w * 0.08f, h * 0.10f, s), ControlItem(ControlId.R1, w * 0.92f, h * 0.10f, s),
             ControlItem(ControlId.L2, w * 0.08f, h * 0.24f, s), ControlItem(ControlId.R2, w * 0.92f, h * 0.24f, s),
+            ControlItem(ControlId.MENU, w * 0.50f, h * 0.08f, 1.0f),
             ControlItem(ControlId.DPAD, w * 0.13f, h * 0.58f, s), ControlItem(ControlId.ACTIONS, w * 0.87f, h * 0.58f, s),
             ControlItem(ControlId.STICK_L, w * 0.29f, h * 0.76f, s), ControlItem(ControlId.STICK_R, w * 0.71f, h * 0.76f, s),
-            ControlItem(ControlId.SELECT, w * 0.40f, h * 0.92f, s), ControlItem(ControlId.EDIT, w * 0.50f, h * 0.92f, s),
-            ControlItem(ControlId.START, w * 0.60f, h * 0.92f, s)
+            ControlItem(ControlId.SELECT, w * 0.43f, h * 0.92f, s), ControlItem(ControlId.START, w * 0.57f, h * 0.92f, s)
         )
         items.clear()
         for (it in defs) {
@@ -50,6 +51,11 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
             items.add(it)
         }
         invalidate()
+    }
+
+    fun startEditMode() {
+        isEditMode = true; selectedItem = items.firstOrNull { it.id == ControlId.DPAD }
+        selectedItem?.let { onItemSelected?.invoke(it) }; onEditToggle?.invoke(true); invalidate()
     }
 
     fun saveLayout() {
@@ -68,7 +74,7 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
         if (isEditMode) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> items.lastOrNull { !(it.id.isAnalog && !showAnalogs) && hypot(ev.x - it.cx, ev.y - it.cy) <= u * it.scale * 2.1f }?.let {
-                    if (it.id == ControlId.EDIT) { isEditMode = false; selectedItem = null; saveLayout(); onEditToggle?.invoke(false) }
+                    if (it.id == ControlId.MENU) { isEditMode = false; selectedItem = null; saveLayout(); onEditToggle?.invoke(false) }
                     else { selectedItem = it; dragItem = it; dragDX = it.cx - ev.x; dragDY = it.cy - ev.y; onItemSelected?.invoke(it) }
                     invalidate()
                 }
@@ -102,7 +108,7 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
             if (it.id.isAnalog && hypot(x - it.cx, y - it.cy) <= r * 1.7f) { pointers[pid] = it.id to it.id.retroId; moveStick(it.id.retroId, x, y, u); return }
             if ((it.id == ControlId.DPAD || it.id == ControlId.ACTIONS) && hypot(x - it.cx, y - it.cy) <= r * 2.35f) { pointers[pid] = it.id to -1; slideBtns(pid, it.id, x, y, u); return }
             if (it.id.isPill && abs(x - it.cx) <= r * 1.25f && abs(y - it.cy) <= r * 0.70f) {
-                if (it.id == ControlId.EDIT) { isEditMode = true; selectedItem = items.firstOrNull { g -> g.id == ControlId.DPAD }; selectedItem?.let { g -> onItemSelected?.invoke(g) }; onEditToggle?.invoke(true) }
+                if (it.id == ControlId.MENU) onMenuButtonClick?.invoke()
                 else { pointers[pid] = it.id to it.id.retroId; pressed.add(it.id.retroId); onButtonEvent?.invoke(it.id.retroId, true) }
                 return
             }
