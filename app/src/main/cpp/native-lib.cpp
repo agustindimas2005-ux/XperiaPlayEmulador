@@ -122,16 +122,20 @@ extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_
     struct retro_game_info gameInfo = { rom, nullptr, 0, nullptr };
     if (retro_load_game && retro_load_game(&gameInfo)) {
         lastStatusMsg = "OK: Juego ejecutándose";
+        auto nextFrameTime = std::chrono::steady_clock::now();
         while (isRunning) {
             retro_run();
-            // Sincronizar por audio: esperar solo si hay mas de 8192 muestras (~90ms) en cola
-            while (isRunning) {
-                audioMutex.lock();
-                size_t qSize = audioRingBuffer.size();
-                audioMutex.unlock();
-                if (qSize <= 8192) break;
-                std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            }
+            audioMutex.lock();
+            size_t qSize = audioRingBuffer.size();
+            audioMutex.unlock();
+            // Ritmo constante de 60 FPS con ajuste fino segun cola de audio
+            long stepMicros = 16666;
+            if (qSize < 4096) stepMicros = 15200;
+            else if (qSize > 12288) stepMicros = 18000;
+            nextFrameTime += std::chrono::microseconds(stepMicros);
+            auto now = std::chrono::steady_clock::now();
+            if (nextFrameTime > now) std::this_thread::sleep_until(nextFrameTime);
+            else nextFrameTime = now;
         }
     } else { lastStatusMsg = std::string("Rechazado: ") + rom; }
     if (retro_deinit) retro_deinit(); dlclose(handle); shutdownOpenSL();
