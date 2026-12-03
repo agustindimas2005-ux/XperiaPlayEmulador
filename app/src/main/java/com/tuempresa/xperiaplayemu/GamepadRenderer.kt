@@ -25,7 +25,7 @@ object GamepadRenderer {
 
     fun drawItem(c: Canvas, it: ControlItem, u: Float, a: Int, sel: Boolean, edit: Boolean, pressed: Set<Int>, sticks: Array<PointF>) {
         val r = u * it.scale
-        val symDist = r * 1.42f // Separacion identica para cruceta y botones de accion
+        val symDist = r * 1.42f
         when (it.id) {
             ControlId.DPAD -> {
                 listOf(Triple(0f, -symDist, 4 to "▲"), Triple(0f, symDist, 5 to "▼"), Triple(-symDist, 0f, 6 to "◀"), Triple(symDist, 0f, 7 to "▶")).forEach { (dx, dy, inf) ->
@@ -58,7 +58,7 @@ object GamepadRenderer {
                 val col = if (it.id == ControlId.EDIT) Color.CYAN else Color.WHITE
                 cfg(pressed.contains(it.id.retroId), a, sel, col)
                 val rc = RectF(it.cx - w / 2f, it.cy - h / 2f, it.cx + w / 2f, it.cy + h / 2f)
-                c.drawRoundRect(rc, h / 2f, h / 2f, fillP); c.drawRoundRect(rc, h / 2f, h / 2f, strokePaint)
+                c.drawRoundRect(rc, h / 2f, h / 2f, fillP); c.drawRoundRect(rc, h / 2f, h / 2f, strokeP)
                 textP.textSize = h * 0.42f; textP.color = Color.argb(a, Color.red(col), Color.green(col), Color.blue(col))
                 c.drawText(lbl, it.cx, it.cy + h * 0.15f, textP)
             }
