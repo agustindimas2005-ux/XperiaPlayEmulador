@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <android/native_window_jni.h>
 #include <android/log.h>
+#include <sys/resource.h>
 #include <dlfcn.h>
 #include <string>
 #include <atomic>
@@ -79,11 +80,11 @@ static void core_video_refresh(const void *data, unsigned width, unsigned height
 }
 
 static void core_audio_sample(int16_t l, int16_t r) {
-    audioMutex.lock(); if (audioRingBuffer.size() < 32768) { audioRingBuffer.push_back(l); audioRingBuffer.push_back(r); } audioMutex.unlock();
+    audioMutex.lock(); if (audioRingBuffer.size() < 48000) { audioRingBuffer.push_back(l); audioRingBuffer.push_back(r); } audioMutex.unlock();
 }
 static size_t core_audio_sample_batch(const int16_t* d, size_t f) {
     if (!d || f == 0) return 0;
-    audioMutex.lock(); if (audioRingBuffer.size() < 32768) audioRingBuffer.insert(audioRingBuffer.end(), d, d + (f * 2)); audioMutex.unlock();
+    audioMutex.lock(); if (audioRingBuffer.size() < 48000) audioRingBuffer.insert(audioRingBuffer.end(), d, d + (f * 2)); audioMutex.unlock();
     return f;
 }
 static void core_input_poll(void) {}
@@ -97,6 +98,7 @@ static int16_t core_input_state(unsigned p, unsigned dev, unsigned idx, unsigned
 extern "C" JNIEXPORT jstring JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_getCoreStatus(JNIEnv* env, jobject) { return env->NewStringUTF(lastStatusMsg.c_str()); }
 
 extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(JNIEnv* env, jobject, jobject surface, jstring romPath, jstring coreLibPath, jstring saveDir) {
+    setpriority(PRIO_PROCESS, 0, -16);
     const char* rom = env->GetStringUTFChars(romPath, nullptr);
     const char* corePath = env->GetStringUTFChars(coreLibPath, nullptr);
     const char* sDir = env->GetStringUTFChars(saveDir, nullptr);
@@ -128,10 +130,9 @@ extern "C" JNIEXPORT void JNICALL Java_com_tuempresa_xperiaplayemu_MainActivity_
             audioMutex.lock();
             size_t qSize = audioRingBuffer.size();
             audioMutex.unlock();
-            // Ritmo constante de 60 FPS con ajuste fino segun cola de audio
             long stepMicros = 16666;
-            if (qSize < 4096) stepMicros = 15200;
-            else if (qSize > 12288) stepMicros = 18000;
+            if (qSize < 10240) stepMicros = 14800;
+            else if (qSize > 18432) stepMicros = 18200;
             nextFrameTime += std::chrono::microseconds(stepMicros);
             auto now = std::chrono::steady_clock::now();
             if (nextFrameTime > now) std::this_thread::sleep_until(nextFrameTime);
