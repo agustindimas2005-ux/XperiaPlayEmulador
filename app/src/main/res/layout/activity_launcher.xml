@@ -4,40 +4,43 @@
     android:layout_height="match_parent"
     android:background="#061938"
     android:orientation="horizontal"
-    android:padding="18dp">
+    android:padding="20dp">
 
+    <!-- Columna Izquierda: Modo PS1 Classics -->
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="match_parent"
-        android:layout_weight="1.15"
+        android:layout_weight="1"
+        android:background="#0A2552"
         android:orientation="vertical"
-        android:paddingEnd="14dp">
+        android:padding="16dp"
+        android:layout_marginEnd="10dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="XPERIA PLAY EMULATOR"
+            android:text="PLAYSTATION 1 CLASSICS"
             android:textColor="#00CCFF"
-            android:textSize="21sp"
+            android:textSize="17sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/txt_status"
+            android:id="@+id/txt_status_ps1"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:layout_marginBottom="10dp"
-            android:text="Estado: Listo"
+            android:layout_marginBottom="12dp"
+            android:text="BIOS: Sin cargar  |  Juego: Ninguno"
             android:textColor="#B0D4FF"
             android:textSize="12sp" />
 
         <Button
             android:id="@+id/btn_select_bios"
             android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:layout_marginBottom="6dp"
+            android:layout_height="44dp"
+            android:layout_marginBottom="8dp"
             android:backgroundTint="#134B96"
-            android:text="1. Seleccionar BIOS PS1 (scph1001.bin)"
+            android:text="1. Seleccionar BIOS PS1 (.bin)"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />
@@ -45,101 +48,78 @@
         <Button
             android:id="@+id/btn_select_game"
             android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:layout_marginBottom="6dp"
+            android:layout_height="44dp"
+            android:layout_marginBottom="12dp"
             android:backgroundTint="#0D3B7A"
-            android:text="2. Cargar Juego (.chd / .bin / .iso / .pbp)"
+            android:text="2. Cargar Juego (.chd / .bin / .iso)"
             android:textAllCaps="false"
             android:textColor="#FFFFFF"
             android:textSize="13sp" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/btn_launch_ps1"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:backgroundTint="#0099FF"
+            android:text="▶ INICIAR JUEGO PS1"
+            android:textColor="#FFFFFF"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Columna Derecha: Modo Xperia Play Android 2.3 -->
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:background="#0A2552"
+        android:orientation="vertical"
+        android:padding="16dp"
+        android:layout_marginStart="10dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="XPERIA PLAY (ANDROID 2.3)"
+            android:textColor="#44EE88"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/txt_status_xperia"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:layout_marginBottom="12dp"
+            android:text="Sistema: No seleccionado"
+            android:textColor="#B0D4FF"
+            android:textSize="12sp" />
 
         <Button
             android:id="@+id/btn_select_system"
             android:layout_width="match_parent"
-            android:layout_height="42dp"
-            android:layout_marginBottom="10dp"
-            android:backgroundTint="#0D3B7A"
-            android:text="3. Sistema Android 2.3 (.img - Futuro)"
+            android:layout_height="44dp"
+            android:layout_marginBottom="8dp"
+            android:backgroundTint="#136B46"
+            android:text="3. Cargar Sistema Android 2.3 (.img)"
             android:textAllCaps="false"
-            android:textColor="#99BBDD"
+            android:textColor="#FFFFFF"
             android:textSize="13sp" />
 
         <Button
-            android:id="@+id/btn_launch_emu"
+            android:id="@+id/btn_launch_xperia"
             android:layout_width="match_parent"
             android:layout_height="52dp"
-            android:backgroundTint="#0099FF"
-            android:text="▶ INICIAR XPERIA PLAY"
+            android:backgroundTint="#00AA55"
+            android:text="▶ ARRANCAR XPERIA PLAY OS"
             android:textColor="#FFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="0.85"
-        android:background="#0A2552"
-        android:orientation="vertical"
-        android:padding="14dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginBottom="6dp"
-            android:text="AJUSTES DE CONTROLES"
-            android:textColor="#00CCFF"
             android:textSize="14sp"
             android:textStyle="bold" />
-
-        <CheckBox
-            android:id="@+id/chk_vibrate"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:text="Vibración al tocar botones"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-
-        <CheckBox
-            android:id="@+id/chk_touchpads"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:checked="true"
-            android:text="Mostrar Touchpads circulares"
-            android:textColor="#FFFFFF"
-            android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="Opacidad de los botones:"
-            android:textColor="#B0D4FF"
-            android:textSize="12sp" />
-
-        <SeekBar
-            android:id="@+id/seek_opacity"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="100"
-            android:progress="75" />
-
-        <TextView
-            android:id="@+id/txt_scale_label"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="Tamaño de los controles: 100%"
-            android:textColor="#B0D4FF"
-            android:textSize="12sp" />
-
-        <SeekBar
-            android:id="@+id/seek_scale"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:max="80"
-            android:progress="30" />
 
         <View
             android:layout_width="match_parent"
@@ -149,12 +129,12 @@
         <Button
             android:id="@+id/btn_developer"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="40dp"
             android:backgroundTint="#061938"
             android:text="ℹ Desarrollador"
             android:textAllCaps="false"
             android:textColor="#00CCFF"
-            android:textSize="12sp" />
+            android:textSize="13sp" />
     </LinearLayout>
 
 </LinearLayout>
