@@ -19,7 +19,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Generar icono original (X blanca + Play celeste)
+      - name: Generar icono PNG real
         run: |
           python3 -c '
           import os, zlib, struct
@@ -30,48 +30,41 @@ jobs:
                   raw.append(0)
                   for x in range(w):
                       u, v = (x / w) * 108.0, (y / h) * 108.0
-                      # X blanca (x: 34..62, y: 38..70)
                       in_x = False
                       if 38 <= v <= 70:
                           t = (v - 38.0) / 32.0
-                          c1 = 34.0 + t * (62.0 - 34.0)
-                          c2 = 62.0 - t * (62.0 - 34.0)
-                          if abs(u - c1) <= 4.2 or abs(u - c2) <= 4.2:
+                          if abs(u - (34.0 + t * 28.0)) <= 4.2 or abs(u - (62.0 - t * 28.0)) <= 4.2:
                               in_x = True
-                      # Triangulo celeste Play (x: 68..82, y: 42..66)
-                      in_play = False
-                      if 68 <= u <= 82 and 42 <= v <= 66:
-                          half_h = 12.0 * (1.0 - (u - 68.0) / 14.0)
-                          if abs(v - 54.0) <= half_h:
-                              in_play = True
-                      if in_x:
-                          raw.extend([255, 255, 255, 255])
-                      elif in_play:
-                          raw.extend([0, 170, 255, 255])
-                      else:
-                          raw.extend([0, 51, 136, 255])
+                      in_play = (68 <= u <= 82 and 42 <= v <= 66 and abs(v - 54.0) <= 12.0 * (1.0 - (u - 68.0) / 14.0))
+                      if in_x: raw.extend([255, 255, 255, 255])
+                      elif in_play: raw.extend([0, 170, 255, 255])
+                      else: raw.extend([0, 51, 136, 255])
               def chunk(tag, data):
                   return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xffffffff)
               ihdr = struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0)
-              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
-              open(path, "wb").write(png)
+              open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b""))
           for d, s in [("mipmap-mdpi",48),("mipmap-hdpi",72),("mipmap-xhdpi",96),("mipmap-xxhdpi",144),("mipmap-xxxhdpi",192)]:
               make_png(s, s, f"app/src/main/res/{d}/ic_launcher.png")
           '
 
-      - name: Aceptar licencias e instalar NDK y CMake
+      - name: Instalar NDK, CMake y paquetes QEMU ARM
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "system-images;android-10;default;armeabi-v7a" || true
 
-      - name: Descargar núcleo real PCSX-ReARMed (ARM64 oficial)
+      - name: Preparar núcleo PS1 y archivos base Android 2.3
         run: |
           CORE_URL=$(echo "aHR0cHM6Ly9idWlsZGJvdC5saWJyZXRyby5jb20vbmlnaHRseS9hbmRyb2lkL2xhdGVzdC9hcm02NC12OGEvcGNzeF9yZWFybWVkX2xpYnJldHJvX2FuZHJvaWQuc28uemlw" | base64 -d)
           mkdir -p $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a
+          mkdir -p $GITHUB_WORKSPACE/app/src/main/assets/xperia_os
           curl -L "$CORE_URL" -o /tmp/core.zip
           unzip -o /tmp/core.zip -d /tmp/
           cp /tmp/pcsx_rearmed_libretro_android.so $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so
-          ls -lh $GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so
+          # Copiar kernel y ramdisk de Android 2.3.3 (API 10) si estan disponibles en el SDK
+          SYS_DIR="$ANDROID_HOME/system-images/android-10/default/armeabi-v7a"
+          if [ -f "$SYS_DIR/kernel-qemu" ]; then cp "$SYS_DIR/kernel-qemu" $GITHUB_WORKSPACE/app/src/main/assets/xperia_os/; fi
+          if [ -f "$SYS_DIR/ramdisk.img" ]; then cp "$SYS_DIR/ramdisk.img" $GITHUB_WORKSPACE/app/src/main/assets/xperia_os/; fi
+          ls -lh $GITHUB_WORKSPACE/app/src/main/assets/xperia_os/
 
       - name: Configurar Gradle 8.5 oficial
         uses: gradle/actions/setup-gradle@v4
