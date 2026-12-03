@@ -15,14 +15,14 @@ static SLAndroidSimpleBufferQueueItf slBufferQueue = nullptr;
 static std::mutex audioMutex;
 static std::deque<int16_t> audioRingBuffer;
 static const size_t AUDIO_CHUNK_SAMPLES = 4096;
-static int16_t playbackBuf[2][AUDIO_CHUNK_SAMPLES];
+static int16_t playbackBuf[3][AUDIO_CHUNK_SAMPLES];
 static int currentBufIdx = 0;
 static int16_t lastL = 0, lastR = 0;
 
 static void slBufferCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
     audioMutex.lock();
     int16_t* target = playbackBuf[currentBufIdx];
-    currentBufIdx = 1 - currentBufIdx;
+    currentBufIdx = (currentBufIdx + 1) % 3;
     size_t avail = audioRingBuffer.size();
     size_t toCopy = (avail >= AUDIO_CHUNK_SAMPLES) ? AUDIO_CHUNK_SAMPLES : (avail & ~1);
     for (size_t i = 0; i < toCopy; i++) {
@@ -30,8 +30,12 @@ static void slBufferCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
         audioRingBuffer.pop_front();
     }
     if (toCopy >= 2) { lastL = target[toCopy - 2]; lastR = target[toCopy - 1]; }
+    // Atenuacion suave hacia cero si falta un milisegundo (evita chasquidos)
     for (size_t i = toCopy; i < AUDIO_CHUNK_SAMPLES; i += 2) {
-        target[i] = lastL; target[i + 1] = lastR;
+        lastL = (lastL * 7) / 8;
+        lastR = (lastR * 7) / 8;
+        target[i] = lastL;
+        target[i + 1] = lastR;
     }
     audioMutex.unlock();
     (*bq)->Enqueue(bq, target, AUDIO_CHUNK_SAMPLES * sizeof(int16_t));
@@ -43,7 +47,7 @@ static void initOpenSL() {
     (*slEngineObj)->GetInterface(slEngineObj, SL_IID_ENGINE, &slEngine);
     (*slEngine)->CreateOutputMix(slEngine, &slOutputMix, 0, nullptr, nullptr);
     (*slOutputMix)->Realize(slOutputMix, SL_BOOLEAN_FALSE);
-    SLDataLocator_AndroidSimpleBufferQueue locBufq = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, 2};
+    SLDataLocator_AndroidSimpleBufferQueue locBufq = {SL_DATALOCATOR_ANDROIDSIMPLEBUFFERQUEUE, 3};
     SLDataFormat_PCM formatPcm = {SL_DATAFORMAT_PCM, 2, SL_SAMPLINGRATE_44_1, SL_PCMSAMPLEFORMAT_FIXED_16, SL_PCMSAMPLEFORMAT_FIXED_16, SL_SPEAKER_FRONT_LEFT | SL_SPEAKER_FRONT_RIGHT, SL_BYTEORDER_LITTLEENDIAN};
     SLDataSource audioSrc = {&locBufq, &formatPcm};
     SLDataLocator_OutputMix locOutmix = {SL_DATALOCATOR_OUTPUTMIX, slOutputMix};
@@ -57,8 +61,9 @@ static void initOpenSL() {
     (*slBufferQueue)->RegisterCallback(slBufferQueue, slBufferCallback, nullptr);
     (*slPlayer)->SetPlayState(slPlayer, SL_PLAYSTATE_PLAYING);
     std::memset(playbackBuf, 0, sizeof(playbackBuf));
-    (*slBufferQueue)->Enqueue(slBufferQueue, playbackBuf[0], AUDIO_CHUNK_SAMPLES * sizeof(int16_t));
-    (*slBufferQueue)->Enqueue(slBufferQueue, playbackBuf[1], AUDIO_CHUNK_SAMPLES * sizeof(int16_t));
+    for (int i = 0; i < 3; i++) {
+        (*slBufferQueue)->Enqueue(slBufferQueue, playbackBuf[i], AUDIO_CHUNK_SAMPLES * sizeof(int16_t));
+    }
 }
 
 static void shutdownOpenSL() {
