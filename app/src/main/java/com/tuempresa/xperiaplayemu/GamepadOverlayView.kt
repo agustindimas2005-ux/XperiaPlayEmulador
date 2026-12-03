@@ -66,26 +66,36 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
         val u = min(width, height) * 0.065f; val idx = ev.actionIndex; val pid = ev.getPointerId(idx)
         if (isEditMode) {
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> items.lastOrNull { !(it.id.isAnalog && !showAnalogs) && hypot(ev.x - it.cx, ev.y - it.cy) <= u * it.scale * 2.1f }?.let {
-                    if (it.id == ControlId.EDIT) { isEditMode = false; selectedItem = null; saveLayout(); onEditToggle?.invoke(false) }
-                    else { selectedItem = it; dragItem = it; dragDX = it.cx - ev.x; dragDY = it.cy - ev.y; onItemSelected?.invoke(it) }
-                    invalidate()
+                MotionEvent.ACTION_DOWN -> {
+                    items.lastOrNull { !(it.id.isAnalog && !showAnalogs) && hypot(ev.x - it.cx, ev.y - it.cy) <= u * it.scale * 2.1f }?.let {
+                        if (it.id == ControlId.EDIT) { isEditMode = false; selectedItem = null; saveLayout(); onEditToggle?.invoke(false) }
+                        else { selectedItem = it; dragItem = it; dragDX = it.cx - ev.x; dragDY = it.cy - ev.y; onItemSelected?.invoke(it) }
+                        invalidate()
+                    }
                 }
-                MotionEvent.ACTION_MOVE -> dragItem?.let { it.cx = (ev.x + dragDX).coerceIn(30f, width - 30f); it.cy = (ev.y + dragDY).coerceIn(30f, height - 30f); invalidate() }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (dragItem != null) { saveLayout(); dragItem = null } }
+                MotionEvent.ACTION_MOVE -> {
+                    dragItem?.let { it.cx = (ev.x + dragDX).coerceIn(30f, width - 30f); it.cy = (ev.y + dragDY).coerceIn(30f, height - 30f); invalidate() }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (dragItem != null) { saveLayout(); dragItem = null }
+                }
             }
             return true
         }
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> downPtr(pid, ev.getX(idx), ev.getY(idx), u)
-            MotionEvent.ACTION_MOVE -> for (i in 0 until ev.pointerCount) {
-                val p = ev.getPointerId(i); val act = pointers[p] ?: continue
-                if (act.first.isAnalog) moveStick(act.first.retroId, ev.getX(i), ev.getY(i), u)
-                else if (act.first == ControlId.DPAD || act.first == ControlId.ACTIONS) slideBtns(p, act.first, ev.getX(i), ev.getY(i), u)
+            MotionEvent.ACTION_MOVE -> {
+                for (i in 0 until ev.pointerCount) {
+                    val p = ev.getPointerId(i); val act = pointers[p] ?: continue
+                    if (act.first.isAnalog) moveStick(act.first.retroId, ev.getX(i), ev.getY(i), u)
+                    else if (act.first == ControlId.DPAD || act.first == ControlId.ACTIONS) slideBtns(p, act.first, ev.getX(i), ev.getY(i), u)
+                }
             }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> pointers.remove(pid)?.let {
-                if (it.first.isAnalog) { sticks[it.first.retroId].set(0f, 0f); onAnalogEvent?.invoke(it.first.retroId, 0f, 0f, false) }
-                else if (it.second >= 0) { pressed.remove(it.second); onButtonEvent?.invoke(it.second, false) }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP, MotionEvent.ACTION_CANCEL -> {
+                pointers.remove(pid)?.let {
+                    if (it.first.isAnalog) { sticks[it.first.retroId].set(0f, 0f); onAnalogEvent?.invoke(it.first.retroId, 0f, 0f, false) }
+                    else if (it.second >= 0) { pressed.remove(it.second); onButtonEvent?.invoke(it.second, false) }
+                }
             }
         }
         invalidate(); return true
@@ -108,7 +118,6 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
                 return
             }
         }
-        return
     }
 
     private fun slideBtns(pid: Int, grp: ControlId, x: Float, y: Float, u: Float) {
