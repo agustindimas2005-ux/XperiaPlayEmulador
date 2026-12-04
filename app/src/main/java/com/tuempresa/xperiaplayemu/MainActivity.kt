@@ -1,3 +1,4 @@
+
 package com.tuempresa.xperiaplayemu
 
 import android.content.Context
@@ -25,51 +26,94 @@ import java.io.File
 
 class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
-    companion object { init { System.loadLibrary("native-lib") } }
+    companion object {
+        init {
+            System.loadLibrary("native-lib")
+        }
+    }
 
-    external fun startEmulatorCore(surface: Surface, romPath: String, coreLibPath: String, saveDir: String)
+    external fun startEmulatorCore(
+        surface: Surface,
+        romPath: String,
+        coreLibPath: String,
+        saveDir: String
+    )
+
     external fun getCoreStatus(): String
     external fun setAnalogMode(enabled: Boolean)
+    external fun setRGB32Output(enabled: Boolean)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
-    external fun sendTouchpadEvent(padId: Int, x: Float, y: Float, isTouching: Boolean)
+    external fun sendTouchpadEvent(
+        padId: Int,
+        x: Float,
+        y: Float,
+        isTouching: Boolean
+    )
     external fun sendScreenTouch(x: Float, y: Float, action: Int)
     external fun stopEmulatorCore()
 
     private lateinit var loadingBox: LinearLayout
     private lateinit var txtOverlay: TextView
     private lateinit var gamepadView: GamepadOverlayView
+
     private var xperiaEngine: XperiaOsEngine? = null
     private var vibrateEnabled = false
     private var analogEnabled = true
+    private var rgb32Enabled = false
+
     private var emuMode = "PS1"
     private var biosPath = ""
     private var systemPath = ""
     private var gamePath = ""
+
     private val uiHandler = Handler(Looper.getMainLooper())
-    private val rehideRunnable = Runnable { hideSystemBars() }
+    private val rehideRunnable = Runnable {
+        hideSystemBars()
+    }
 
     @Suppress("DEPRECATION")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+
+        val prefs = getSharedPreferences(
+            "XperiaEmuPrefs",
+            Context.MODE_PRIVATE
+        )
+
         vibrateEnabled = prefs.getBoolean("vibrate", false)
         analogEnabled = prefs.getBoolean("ps1_analog", true)
-        InGameMenu.applyNotchMode(this, prefs.getBoolean("fullscreen_notch", true))
+        rgb32Enabled = prefs.getBoolean("ps1_rgb32", false)
+
+        // Configurar RGB32 antes de iniciar el core.
+        setRGB32Output(rgb32Enabled)
+
+        InGameMenu.applyNotchMode(
+            this,
+            prefs.getBoolean("fullscreen_notch", true)
+        )
+
         hideSystemBars()
         setContentView(R.layout.activity_main)
 
         loadingBox = findViewById(R.id.loading_box)
         txtOverlay = findViewById(R.id.txt_emu_overlay)
         gamepadView = findViewById(R.id.gamepad_overlay)
-        gamepadView.globalAlpha = prefs.getInt("opacity", 75) / 100f
-        gamepadView.showAnalogs = prefs.getBoolean("show_touchpads", true)
+
+        gamepadView.globalAlpha =
+            prefs.getInt("opacity", 75) / 100f
+
+        gamepadView.showAnalogs =
+            prefs.getBoolean("show_touchpads", true)
 
         emuMode = intent.getStringExtra("EMU_MODE") ?: "PS1"
         biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
         systemPath = intent.getStringExtra("SYSTEM_PATH") ?: ""
         gamePath = intent.getStringExtra("GAME_PATH") ?: ""
 
-        findViewById<SurfaceView>(R.id.emulator_screen).holder.addCallback(this)
+        findViewById<SurfaceView>(
+            R.id.emulator_screen
+        ).holder.addCallback(this)
+
         setupGamepadCallbacks()
 
         window.decorView.setOnSystemUiVisibilityChangeListener { vis ->
@@ -82,7 +126,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+
+        if (hasFocus) {
+            hideSystemBars()
+        }
     }
 
     private fun setupGamepadCallbacks() {
@@ -91,92 +138,243 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val seekScale = findViewById<SeekBar>(R.id.seek_live_scale)
 
         gamepadView.onMenuButtonClick = {
-            InGameMenu.show(this, gamepadView,
-                onAnalogChanged = { analogEnabled = it; setAnalogMode(it) },
-                onVibrateChanged = { vibrateEnabled = it },
-                onHideBars = { hideSystemBars() }
+            InGameMenu.show(
+                this,
+                gamepadView,
+
+                onAnalogChanged = {
+                    analogEnabled = it
+                    setAnalogMode(it)
+                },
+
+                onVibrateChanged = {
+                    vibrateEnabled = it
+                },
+
+                onRgb32Changed = {
+                    rgb32Enabled = it
+                    setRGB32Output(it)
+                },
+
+                onHideBars = {
+                    hideSystemBars()
+                }
             )
         }
-        gamepadView.onButtonEvent = { id, pr -> if (pr) triggerHaptic(); sendKeyEvent(id, pr) }
+
+        gamepadView.onButtonEvent = { id, pr ->
+            if (pr) triggerHaptic()
+            sendKeyEvent(id, pr)
+        }
+
         gamepadView.onAnalogEvent = { id, nx, ny, act ->
             sendTouchpadEvent(id, nx, ny, act)
+
             if (id == 0 && !analogEnabled) {
-                sendKeyEvent(6, act && nx < -0.4f); sendKeyEvent(7, act && nx > 0.4f)
-                sendKeyEvent(4, act && ny < -0.4f); sendKeyEvent(5, act && ny > 0.4f)
+                sendKeyEvent(6, act && nx < -0.4f)
+                sendKeyEvent(7, act && nx > 0.4f)
+                sendKeyEvent(4, act && ny < -0.4f)
+                sendKeyEvent(5, act && ny > 0.4f)
             }
         }
-        gamepadView.onEditToggle = { ed -> editPanel.visibility = if (ed) View.VISIBLE else View.GONE }
-        gamepadView.onItemSelected = { it ->
+
+        gamepadView.onEditToggle = { ed ->
+            editPanel.visibility =
+                if (ed) View.VISIBLE else View.GONE
+        }
+
+        gamepadView.onItemSelected = {
             val pct = (it.scale * 100).toInt()
-            seekScale.progress = (pct - 60).coerceIn(0, 90)
-            txtScale.text = "${it.id.label} | Tamaño: $pct%"
+
+            seekScale.progress =
+                (pct - 60).coerceIn(0, 90)
+
+            txtScale.text =
+                "${it.id.label} | Tamaño: $pct%"
         }
-        seekScale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar?, p: Int, u: Boolean) {
-                if (!u) return
-                val it = gamepadView.selectedItem ?: return
-                it.scale = (60 + p) / 100f; txtScale.text = "${it.id.label} | Tamaño: ${60 + p}%"
-                gamepadView.saveLayout(); gamepadView.invalidate()
+
+        seekScale.setOnSeekBarChangeListener(
+            object : SeekBar.OnSeekBarChangeListener {
+
+                override fun onProgressChanged(
+                    sb: SeekBar?,
+                    p: Int,
+                    u: Boolean
+                ) {
+                    if (!u) return
+
+                    val it = gamepadView.selectedItem ?: return
+
+                    it.scale = (60 + p) / 100f
+
+                    txtScale.text =
+                        "${it.id.label} | Tamaño: ${60 + p}%"
+
+                    gamepadView.saveLayout()
+                    gamepadView.invalidate()
+                }
+
+                override fun onStartTrackingTouch(sb: SeekBar?) {}
+
+                override fun onStopTrackingTouch(sb: SeekBar?) {}
             }
-            override fun onStartTrackingTouch(sb: SeekBar?) {}
-            override fun onStopTrackingTouch(sb: SeekBar?) {}
-        })
-        findViewById<Button>(R.id.btn_reset_layout).setOnClickListener {
-            gamepadView.resetToDefaultPositions(loadSaved = false); gamepadView.saveLayout()
+        )
+
+        findViewById<Button>(
+            R.id.btn_reset_layout
+        ).setOnClickListener {
+            gamepadView.resetToDefaultPositions(
+                loadSaved = false
+            )
+            gamepadView.saveLayout()
         }
     }
 
     private fun triggerHaptic() {
         if (!vibrateEnabled) return
-        val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
-        else { @Suppress("DEPRECATION") getSystemService(Context.VIBRATOR_SERVICE) as Vibrator }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) vib.vibrate(VibrationEffect.createOneShot(20, VibrationEffect.DEFAULT_AMPLITUDE))
-        else { @Suppress("DEPRECATION") vib.vibrate(20) }
+
+        val vib =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                (getSystemService(
+                    Context.VIBRATOR_MANAGER_SERVICE
+                ) as VibratorManager).defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                getSystemService(
+                    Context.VIBRATOR_SERVICE
+                ) as Vibrator
+            }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            vib.vibrate(
+                VibrationEffect.createOneShot(
+                    20,
+                    VibrationEffect.DEFAULT_AMPLITUDE
+                )
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vib.vibrate(20)
+        }
     }
 
     private fun hideSystemBars() {
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        val c = WindowInsetsControllerCompat(window, window.decorView)
+        WindowCompat.setDecorFitsSystemWindows(
+            window,
+            false
+        )
+
+        val c = WindowInsetsControllerCompat(
+            window,
+            window.decorView
+        )
+
         c.hide(WindowInsetsCompat.Type.systemBars())
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+
+        c.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
+
         if (emuMode == "XPERIA_OS") {
             xperiaEngine = XperiaOsEngine(this)
+
             Thread {
-                xperiaEngine?.startXperiaSystem(holder, systemPath) { msg, isError ->
+                xperiaEngine?.startXperiaSystem(
+                    holder,
+                    systemPath
+                ) { msg, isError ->
+
                     runOnUiThread {
-                        if (isError) { txtOverlay.setTextColor(Color.YELLOW); txtOverlay.text = msg }
-                        else { loadingBox.visibility = View.GONE }
+                        if (isError) {
+                            txtOverlay.setTextColor(Color.YELLOW)
+                            txtOverlay.text = msg
+                        } else {
+                            loadingBox.visibility = View.GONE
+                        }
                     }
                 }
             }.start()
+
             return
         }
 
-        val core = "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
-        if (gamePath.isEmpty() || !File(gamePath).exists()) { txtOverlay.setTextColor(Color.YELLOW); txtOverlay.text = "No se encontró el juego PS1."; return }
-        if (biosPath.isNotEmpty() && File(biosPath).exists()) {
-            try { val b = File(biosPath).readBytes(); File(filesDir, "scph1001.bin").writeBytes(b); File(filesDir, "scph5501.bin").writeBytes(b) } catch (_: Exception) {}
+        val core =
+            "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
+
+        if (gamePath.isEmpty() || !File(gamePath).exists()) {
+            txtOverlay.setTextColor(Color.YELLOW)
+            txtOverlay.text = "No se encontró el juego PS1."
+            return
         }
-        setAnalogMode(analogEnabled)
-        Thread(null, {
-            val r = object : Runnable {
-                override fun run() {
-                    val st = getCoreStatus()
-                    if (st.startsWith("OK")) loadingBox.visibility = View.GONE
-                    else if (st.startsWith("Rechazado") || st.startsWith("Error")) { txtOverlay.setTextColor(Color.parseColor("#FF6666")); txtOverlay.text = st }
-                    else uiHandler.postDelayed(this, 100)
-                }
+
+        if (biosPath.isNotEmpty() && File(biosPath).exists()) {
+            try {
+                val b = File(biosPath).readBytes()
+
+                File(filesDir, "scph1001.bin").writeBytes(b)
+                File(filesDir, "scph5501.bin").writeBytes(b)
+
+            } catch (_: Exception) {
             }
-            uiHandler.postDelayed(r, 100)
-            startEmulatorCore(holder.surface, gamePath, core, filesDir.absolutePath)
-        }, "EmuCoreThread", 8 * 1024 * 1024).start()
+        }
+
+        setAnalogMode(analogEnabled)
+        setRGB32Output(rgb32Enabled)
+
+        Thread(
+            null,
+            {
+                val r = object : Runnable {
+                    override fun run() {
+                        val st = getCoreStatus()
+
+                        if (st.startsWith("OK")) {
+                            loadingBox.visibility = View.GONE
+
+                        } else if (
+                            st.startsWith("Rechazado") ||
+                            st.startsWith("Error")
+                        ) {
+                            txtOverlay.setTextColor(
+                                Color.parseColor("#FF6666")
+                            )
+                            txtOverlay.text = st
+
+                        } else {
+                            uiHandler.postDelayed(this, 100)
+                        }
+                    }
+                }
+
+                uiHandler.postDelayed(r, 100)
+
+                startEmulatorCore(
+                    holder.surface,
+                    gamePath,
+                    core,
+                    filesDir.absolutePath
+                )
+            },
+            "EmuCoreThread",
+            8 * 1024 * 1024
+        ).start()
     }
 
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
+    override fun surfaceChanged(
+        holder: SurfaceHolder,
+        format: Int,
+        width: Int,
+        height: Int
+    ) {
+    }
+
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (emuMode == "XPERIA_OS") xperiaEngine?.stop() else stopEmulatorCore()
+        if (emuMode == "XPERIA_OS") {
+            xperiaEngine?.stop()
+        } else {
+            stopEmulatorCore()
+        }
     }
 }
