@@ -33,9 +33,12 @@ varying vec2 vTexCoord;
 float luma(vec3 rgb) {
     return dot(rgb, vec3(0.299, 0.587, 0.114));
 }
+bool flagEnabled(float bitValue) {
+    return mod(floor(float(uShaderFlags) / bitValue), 2.0) > 0.5;
+}
 
 vec2 warpCoord(vec2 uv) {
-    if ((uShaderFlags & 8) != 0) {
+    if (flagEnabled(8.0)) {
         vec2 p = uv * 2.0 - 1.0;
         p *= 1.0 + 0.075 * dot(p, p);
         uv = p * 0.5 + 0.5;
@@ -44,13 +47,13 @@ vec2 warpCoord(vec2 uv) {
 }
 vec3 sampleScene(vec2 uv) {
     vec2 p = warpCoord(uv);
-    if ((uShaderFlags & 8) != 0 && (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0)) return vec3(0.0);
+    if (flagEnabled(8.0) && (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0)) return vec3(0.0);
     return texture2D(uTexture, p).rgb;
 }
 void main() {
     vec3 center = sampleScene(vTexCoord);
     vec3 resultColor = center;
-    if ((uShaderFlags & 1) != 0) {
+    if (flagEnabled(1.0)) {
 
     vec2 px = uInverseSize;
     vec3 nw = sampleScene(vTexCoord + vec2(-px.x, -px.y));
@@ -93,11 +96,12 @@ void main() {
     float lumaB = luma(rgbB);
     resultColor = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
     }
-    if ((uShaderFlags & 2) != 0) {
+    }
+    if (flagEnabled(2.0)) {
         float scan = 0.92 + 0.08 * sin(gl_FragCoord.y * 3.14159265);
         resultColor *= scan;
     }
-    if ((uShaderFlags & 4) != 0) {
+    if (flagEnabled(4.0)) {
         float stripe = mod(floor(gl_FragCoord.x), 3.0);
         vec3 mask = stripe < 1.0 ? vec3(1.0, 0.88, 0.88) : (stripe < 2.0 ? vec3(0.88, 1.0, 0.88) : vec3(0.88, 0.88, 1.0));
         resultColor *= mask;
