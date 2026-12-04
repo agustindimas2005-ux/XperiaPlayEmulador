@@ -5,14 +5,12 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -89,63 +87,6 @@ class LauncherActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (!hasStoragePermission()) return
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
-            if (!ShaderManager.hasFolder(this) && !prefs.getBoolean("shader_folder_notice_shown", false)) {
-                prefs.edit().putBoolean("shader_folder_notice_shown", true).apply()
-                AlertDialog.Builder(this)
-                    .setTitle("Carpeta de Xperia Play Emu")
-                    .setMessage("La aplicación va a crear esta carpeta en la raíz del almacenamiento interno:\n\nXperia Play/Shaders\n\nAquí podrás colocar tus shaders compatibles. No se utilizará Android/data.")
-                    .setPositiveButton("Crear carpeta") { _, _ ->
-                        val ok = ShaderManager.ensureFolders(this)
-                        Toast.makeText(this, if (ok) "Carpeta Xperia Play/Shaders creada" else "No se pudo crear la carpeta", Toast.LENGTH_LONG).show()
-                    }
-                    .setNegativeButton("Más tarde", null)
-                    .show()
-            } else {
-                ShaderManager.ensureFolders(this)
-            }
-        } else if (!ShaderManager.hasTreeGrant(this)) {
-            AlertDialog.Builder(this)
-                .setTitle("Elegir almacenamiento interno")
-                .setMessage("En Android 10, el permiso de lectura y escritura no permite crear carpetas libremente en la raíz. Selecciona una vez «Almacenamiento interno» en el selector oficial para crear allí Xperia Play/Shaders.")
-                .setPositiveButton("Elegir carpeta") { _, _ ->
-                    val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
-                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    }
-                    startActivityForResult(intent, 207)
-                }
-                .setNegativeButton("Más tarde", null)
-                .show()
-        } else {
-            ShaderManager.ensureFolders(this)
-        }
-    }
-
-    @Deprecated("Deprecated in Android API")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == 207 && resultCode == RESULT_OK) {
-            val uri = data?.data ?: return
-            val flags = data.flags and
-                (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            try {
-                contentResolver.takePersistableUriPermission(uri, flags)
-                ShaderManager.saveTreeGrant(this, uri)
-                val ok = ShaderManager.ensureFolders(this)
-                Toast.makeText(this, if (ok) "Carpeta Xperia Play/Shaders creada" else "No se pudo crear la carpeta", Toast.LENGTH_LONG).show()
-            } catch (_: Exception) {
-                Toast.makeText(this, "No se pudo guardar el permiso de la carpeta.", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
-
     private fun savePaths(prefs: android.content.SharedPreferences) {
         prefs.edit()
             .putString("bios_path", selectedBiosPath)
@@ -203,8 +144,18 @@ class LauncherActivity : AppCompatActivity() {
         val biosName = if (selectedBiosPath.isNotEmpty()) File(selectedBiosPath).name else "Sin cargar"
         val gameName = if (selectedGamePath.isNotEmpty()) File(selectedGamePath).name else "Ninguno"
         val sysName = if (selectedSystemPath.isNotEmpty()) File(selectedSystemPath).name else "No seleccionado"
-        txtStatusPs1.text = "BIOS: $biosName  |  Juego: $gameName"
+        txtStatusPs1.text = "BIOS: $biosName\nJuego listo para iniciar: $gameName"
         txtStatusXperia.text = "Sistema: $sysName"
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBars()
     }
 
     private fun hideSystemBars() {
