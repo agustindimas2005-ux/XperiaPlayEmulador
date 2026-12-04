@@ -29,84 +29,92 @@ uniform sampler2D uTexture;
 uniform vec2 uInverseSize;
 uniform int uShaderFlags;
 varying vec2 vTexCoord;
-
-float luma(vec3 rgb) {
-    return dot(rgb, vec3(0.299, 0.587, 0.114));
-}
-bool flagEnabled(float bitValue) {
-    return mod(floor(float(uShaderFlags) / bitValue), 2.0) > 0.5;
-}
-
+float luma(vec3 c) { return dot(c, vec3(0.299,0.587,0.114)); }
+bool flagEnabled(float b) { return mod(floor(float(uShaderFlags)/b),2.0)>0.5; }
 vec2 warpCoord(vec2 uv) {
-    if (flagEnabled(8.0)) {
-        vec2 p = uv * 2.0 - 1.0;
-        p *= 1.0 + 0.075 * dot(p, p);
-        uv = p * 0.5 + 0.5;
+    if (flagEnabled(8.0)||flagEnabled(32.0)||flagEnabled(64.0)||flagEnabled(2048.0)) {
+        vec2 p=uv*2.0-1.0;
+        float amount=flagEnabled(8.0)?0.010:0.006;
+        p*=1.0+amount*dot(p,p); uv=p*0.5+0.5;
     }
     return uv;
 }
 vec3 sampleScene(vec2 uv) {
-    vec2 p = warpCoord(uv);
-    if (flagEnabled(8.0) && (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0)) return vec3(0.0);
-    return texture2D(uTexture, p).rgb;
+    vec2 p=warpCoord(uv);
+    if ((flagEnabled(8.0)||flagEnabled(32.0)||flagEnabled(64.0)||flagEnabled(2048.0)) &&
+        (p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0)) return vec3(0.0);
+    return texture2D(uTexture,p).rgb;
 }
 void main() {
-    vec3 center = sampleScene(vTexCoord);
-    vec3 resultColor = center;
+    vec3 color=sampleScene(vTexCoord);
     if (flagEnabled(1.0)) {
-
-    vec2 px = uInverseSize;
-    vec3 nw = sampleScene(vTexCoord + vec2(-px.x, -px.y));
-    vec3 ne = sampleScene(vTexCoord + vec2( px.x, -px.y));
-    vec3 sw = sampleScene(vTexCoord + vec2(-px.x,  px.y));
-    vec3 se = sampleScene(vTexCoord + vec2( px.x,  px.y));
-
-    float lumaM = luma(center);
-    float lumaNW = luma(nw);
-    float lumaNE = luma(ne);
-    float lumaSW = luma(sw);
-    float lumaSE = luma(se);
-
-    float lumaMin = min(lumaM, min(min(lumaNW, lumaNE), min(lumaSW, lumaSE)));
-    float lumaMax = max(lumaM, max(max(lumaNW, lumaNE), max(lumaSW, lumaSE)));
-    float range = lumaMax - lumaMin;
-
-    if (range < max(0.0312, lumaMax * 0.125)) {
-        resultColor = center;
-    } else {
-
-    vec2 direction;
-    direction.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
-    direction.y =  ((lumaNW + lumaSW) - (lumaNE + lumaSE));
-
-    float reduce = max((lumaNW + lumaNE + lumaSW + lumaSE) * 0.03125, 0.0078125);
-    float reciprocal = 1.0 / (min(abs(direction.x), abs(direction.y)) + reduce);
-    direction = clamp(direction * reciprocal, vec2(-8.0), vec2(8.0)) * px;
-
-    vec3 rgbA = 0.5 * (
-        sampleScene(vTexCoord + direction * (1.0 / 3.0 - 0.5)) +
-        sampleScene(vTexCoord + direction * (2.0 / 3.0 - 0.5))
-    );
-
-    vec3 rgbB = rgbA * 0.5 + 0.25 * (
-        sampleScene(vTexCoord + direction * -0.5) +
-        sampleScene(vTexCoord + direction *  0.5)
-    );
-
-    float lumaB = luma(rgbB);
-    resultColor = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
+        vec2 px=uInverseSize;
+        vec3 nw=sampleScene(vTexCoord+vec2(-px.x,-px.y));
+        vec3 ne=sampleScene(vTexCoord+vec2(px.x,-px.y));
+        vec3 sw=sampleScene(vTexCoord+vec2(-px.x,px.y));
+        vec3 se=sampleScene(vTexCoord+vec2(px.x,px.y));
+        float m=luma(color);
+        float mn=min(m,min(min(luma(nw),luma(ne)),min(luma(sw),luma(se))));
+        float mx=max(m,max(max(luma(nw),luma(ne)),max(luma(sw),luma(se))));
+        if (mx-mn>=max(0.0312,mx*0.125)) {
+            vec2 d;
+            d.x=-((luma(nw)+luma(ne))-(luma(sw)+luma(se)));
+            d.y=((luma(nw)+luma(sw))-(luma(ne)+luma(se)));
+            float reduce=max((luma(nw)+luma(ne)+luma(sw)+luma(se))*0.03125,0.0078125);
+            d=clamp(d/(min(abs(d.x),abs(d.y))+reduce),vec2(-8.0),vec2(8.0))*px;
+            vec3 a=0.5*(sampleScene(vTexCoord+d*(1.0/3.0-0.5))+sampleScene(vTexCoord+d*(2.0/3.0-0.5)));
+            vec3 b=a*0.5+0.25*(sampleScene(vTexCoord+d*-0.5)+sampleScene(vTexCoord+d*0.5));
+            float lb=luma(b); color=(lb<mn||lb>mx)?a:b;
+        }
     }
+    if (flagEnabled(128.0)) {
+        vec2 px=uInverseSize*1.15;
+        vec3 blur=(sampleScene(vTexCoord+vec2(px.x,0.0))+sampleScene(vTexCoord-vec2(px.x,0.0))+
+                   sampleScene(vTexCoord+vec2(0.0,px.y))+sampleScene(vTexCoord-vec2(0.0,px.y)))*0.25;
+        color=clamp(color+(color-blur)*0.32,0.0,1.0);
+    }
+    if (flagEnabled(256.0)) {
+        float y=luma(color); color=clamp(vec3(y)+(color-vec3(y))*1.28,0.0,1.0);
     }
     if (flagEnabled(2.0)) {
-        float scan = 0.92 + 0.08 * sin(gl_FragCoord.y * 3.14159265);
-        resultColor *= scan;
+        float scan=0.78+0.22*(0.5+0.5*cos(gl_FragCoord.y*3.14159265)); color*=scan;
     }
     if (flagEnabled(4.0)) {
-        float stripe = mod(floor(gl_FragCoord.x), 3.0);
-        vec3 mask = stripe < 1.0 ? vec3(1.0, 0.88, 0.88) : (stripe < 2.0 ? vec3(0.88, 1.0, 0.88) : vec3(0.88, 0.88, 1.0));
-        resultColor *= mask;
+        float s=mod(floor(gl_FragCoord.x),3.0);
+        vec3 mask=s<1.0?vec3(1.0,0.78,0.78):(s<2.0?vec3(0.78,1.0,0.78):vec3(0.78,0.78,1.0));
+        color*=mask;
     }
-    gl_FragColor = vec4(resultColor, 1.0);
+    if (flagEnabled(16.0)) {
+        float s=mod(floor(gl_FragCoord.x),3.0);
+        vec3 mask=s<1.0?vec3(1.0,0.84,0.84):(s<2.0?vec3(0.84,1.0,0.84):vec3(0.84,0.84,1.0));
+        color*=mask*(0.90+0.10*cos(gl_FragCoord.y*3.14159265));
+    }
+    if (flagEnabled(32.0)) {
+        float s=mod(floor(gl_FragCoord.x),3.0);
+        vec3 mask=s<1.0?vec3(1.08,0.91,0.88):(s<2.0?vec3(0.92,1.02,0.88):vec3(0.88,0.93,1.08));
+        color*=mask*vec3(1.025,1.005,0.975);
+    }
+    if (flagEnabled(64.0)) {
+        float s=mod(floor(gl_FragCoord.x),3.0);
+        vec3 mask=s<1.0?vec3(1.06,0.90,0.90):(s<2.0?vec3(0.90,1.04,0.96):vec3(0.90,0.96,1.10));
+        color*=mask*vec3(0.97,1.005,1.035);
+    }
+    if (flagEnabled(1024.0)) {
+        float scan=0.88+0.12*(0.5+0.5*cos(gl_FragCoord.y*3.14159265));
+        color*=scan*vec3(1.015,1.01,1.0);
+    }
+    if (flagEnabled(2048.0)) {
+        float s=mod(floor(gl_FragCoord.x),3.0);
+        vec3 mask=s<1.0?vec3(1.0,0.86,0.86):(s<2.0?vec3(0.86,1.0,0.86):vec3(0.86,0.86,1.0));
+        color*=mask*vec3(1.015,1.0,0.985);
+    }
+    if (flagEnabled(512.0)) {
+        float haze=0.34;
+        float depth=0.94+0.06*smoothstep(0.0,1.0,vTexCoord.y);
+        color=mix(color,vec3(0.57,0.62,0.60),haze*depth);
+        color=clamp((color-vec3(0.5))*0.82+vec3(0.5),0.0,1.0);
+    }
+    gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);
 }
 )";
 
@@ -293,7 +301,7 @@ bool GlesRenderer::convertFrame(const void* data, unsigned width, unsigned heigh
 }
 
 bool GlesRenderer::render(const void* data, unsigned width, unsigned height, size_t pitch,
-                          unsigned pixelFormat, unsigned shaderFlags) {
+                          unsigned pixelFormat, unsigned shaderFlags, unsigned aspectMode) {
     if (display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE ||
         context_ == EGL_NO_CONTEXT || !data) return false;
     if (eglGetCurrentContext() != context_ &&
@@ -331,11 +339,13 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    const float sourceAspect = static_cast<float>(width) / static_cast<float>(height);
+    const float sourceAspect = aspectMode == 0 ? (4.0f / 3.0f) : (aspectMode == 1 ? (16.0f / 9.0f) : targetAspect);
     const float targetAspect = static_cast<float>(surfaceWidth_) / static_cast<float>(surfaceHeight_);
     float halfW = 1.0f, halfH = 1.0f;
-    if (targetAspect > sourceAspect) halfW = sourceAspect / targetAspect;
-    else halfH = targetAspect / sourceAspect;
+    if (aspectMode != 2) {
+        if (targetAspect > sourceAspect) halfW = sourceAspect / targetAspect;
+        else halfH = targetAspect / sourceAspect;
+    }
 
     const GLfloat vertices[] = {
         -halfW, -halfH, 0.0f, 1.0f,
