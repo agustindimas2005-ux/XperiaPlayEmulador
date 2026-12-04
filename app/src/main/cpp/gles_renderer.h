@@ -12,6 +12,7 @@ public:
     bool init(ANativeWindow* window);
     bool render(const void* data, unsigned width, unsigned height, size_t pitch,
                 unsigned pixelFormat, unsigned shaderFlags, unsigned aspectMode);
+    bool redraw(unsigned shaderFlags, unsigned aspectMode);
     void shutdown();
 
 private:
@@ -26,12 +27,14 @@ private:
     GLint shaderFlagsLoc_ = -1;
     GLint inverseSizeLoc_ = -1;
     bool bgraUploadSupported_ = false;
+    bool hasFrame_ = false;
     unsigned textureWidth_ = 0;
     unsigned textureHeight_ = 0;
     int surfaceWidth_ = 0;
     int surfaceHeight_ = 0;
     std::vector<uint8_t> rgba_;
 
+    bool drawCached(unsigned shaderFlags, unsigned aspectMode);
     bool createProgram();
     bool convertFrame(const void* data, unsigned width, unsigned height,
                       size_t pitch, unsigned pixelFormat);
