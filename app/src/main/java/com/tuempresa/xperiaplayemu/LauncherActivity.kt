@@ -89,7 +89,7 @@ class LauncherActivity : AppCompatActivity() {
         }
     }
 
-    private fun savePaths(prefs: android.content.SharedPreferences) {
+    override fun onResume() {\n        super.onResume()\n        if (hasStoragePermission()) ShaderManager.ensureFolders()\n    }\n\n    private fun savePaths(prefs: android.content.SharedPreferences) {
         prefs.edit()
             .putString("bios_path", selectedBiosPath)
             .putString("system_path", selectedSystemPath)
@@ -131,7 +131,7 @@ class LauncherActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
             AlertDialog.Builder(this)
                 .setTitle("Permiso Requerido")
-                .setMessage("Activa el acceso a todos los archivos para leer tus carpetas directamente.")
+                .setMessage("Este permiso permite a Xperia Play Emu leer tus juegos y crear su carpeta pública en el almacenamiento interno:\\n\\nAlmacenamiento interno/Xperia Play/Shaders\\n\\nNo se creará nada dentro de Android/data.")
                 .setPositiveButton("Permitir") { _, _ ->
                     try { startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName"))) }
                     catch (_: Exception) { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
