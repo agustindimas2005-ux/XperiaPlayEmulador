@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setRGB32Output(enabled: Boolean)
     external fun isEnhancedResolutionAvailable(): Boolean
     external fun setEnhancedResolution(enabled: Boolean)
+    external fun setExternalShader(path: String?)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(
         padId: Int,
@@ -69,6 +70,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var analogEnabled = true
     private var rgb32Enabled = false
     private var enhancedResolutionEnabled = false
+    private var selectedShaderPath: String? = null
 
     private var emuMode = "PS1"
     private var biosPath = ""
@@ -93,10 +95,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         analogEnabled = prefs.getBoolean("ps1_analog", true)
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", false)
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
+        selectedShaderPath = prefs.getString("ps1_shader_path", null)
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
         setEnhancedResolution(enhancedResolutionEnabled)
+        setExternalShader(selectedShaderPath)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
@@ -198,6 +202,15 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 onQuickSave = { requestQuickState(1) },
                 onQuickLoad = { requestQuickState(2) },
                 onRestartGame = { confirmRestartGame() },
+                currentShaderPath = selectedShaderPath,
+                onShaderSelected = { path ->
+                    selectedShaderPath = path
+                    setExternalShader(path)
+                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+                        .edit().putString("ps1_shader_path", path).apply()
+                    val label = if (path == null) "Shader desactivado" else "Shader seleccionado: " + File(path).name
+                    Toast.makeText(this, label, Toast.LENGTH_LONG).show()
+                },
 
                 onHideBars = {
                     hideSystemBars()
