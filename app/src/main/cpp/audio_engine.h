@@ -9,9 +9,9 @@
 #include <cstdint>
 #include <cstring>
 
-// Audio queue SPSC: el core escribe y el callback de OpenSL ES lee.
-// Cada muestra es int16_t; el audio se almacena intercalado L/R.
-static constexpr uint32_t AUDIO_RING_CAPACITY = 32768; // muestras int16_t; potencia de 2
+// Cola SPSC: el hilo del core escribe y el callback de OpenSL ES consume.
+// Las muestras estéreo se almacenan intercaladas: L, R, L, R...
+static constexpr uint32_t AUDIO_RING_CAPACITY = 16384; // muestras int16_t (8192 frames)
 static constexpr uint32_t AUDIO_RING_MASK = AUDIO_RING_CAPACITY - 1;
 static_assert((AUDIO_RING_CAPACITY & AUDIO_RING_MASK) == 0,
               "AUDIO_RING_CAPACITY debe ser potencia de dos");
@@ -19,6 +19,9 @@ static_assert((AUDIO_RING_CAPACITY & AUDIO_RING_MASK) == 0,
 static int16_t audioRingBuffer[AUDIO_RING_CAPACITY] = {};
 static std::atomic<uint32_t> audioWriteIndex{0};
 static std::atomic<uint32_t> audioReadIndex{0};
+static std::atomic<uint32_t> audioDroppedFrames{0};
+static std::atomic<uint32_t> audioUnderrunFrames{0};
+static std::atomic<uint32_t> audioEnqueueErrors{0};
 
 static SLObjectItf slEngineObj = nullptr;
 static SLEngineItf slEngine = nullptr;
@@ -27,58 +30,80 @@ static SLObjectItf slPlayerObj = nullptr;
 static SLPlayItf slPlayer = nullptr;
 static SLAndroidSimpleBufferQueueItf slBufferQueue = nullptr;
 
-// 1024 frames estéreo por buffer: aproximadamente 23,2 ms a 44,1 kHz.
-static constexpr size_t AUDIO_CHUNK_SAMPLES = 2048;
+// 512 frames estéreo por buffer: ~11,6 ms a 44,1 kHz.
+// Tres buffers mantienen margen ante la planificación de Android.
+static constexpr size_t AUDIO_CHUNK_SAMPLES = 1024;
 static constexpr int AUDIO_BUFFER_COUNT = 3;
 static int16_t playbackBuf[AUDIO_BUFFER_COUNT][AUDIO_CHUNK_SAMPLES] = {};
 static int currentBufIdx = 0;
 static int16_t lastL = 0;
 static int16_t lastR = 0;
 
-// Número de muestras int16_t pendientes. Sólo se usa como lectura de estado.
 static inline uint32_t audioQueuedSamples() {
     const uint32_t write = audioWriteIndex.load(std::memory_order_acquire);
     const uint32_t read = audioReadIndex.load(std::memory_order_acquire);
     return write - read;
 }
 
-// Llamar antes de iniciar el core y después de detener la reproducción,
-// cuando ya no haya productor ni callback activos.
+// Sólo llamar cuando el productor y el callback de OpenSL ES estén detenidos.
 static inline void audioResetQueue() {
     audioReadIndex.store(0, std::memory_order_relaxed);
     audioWriteIndex.store(0, std::memory_order_relaxed);
+    audioDroppedFrames.store(0, std::memory_order_relaxed);
+    audioUnderrunFrames.store(0, std::memory_order_relaxed);
+    audioEnqueueErrors.store(0, std::memory_order_relaxed);
     std::memset(audioRingBuffer, 0, sizeof(audioRingBuffer));
+    std::memset(playbackBuf, 0, sizeof(playbackBuf));
+    currentBufIdx = 0;
     lastL = 0;
     lastR = 0;
 }
 
+// El core PCSX-ReARMed no debe recibir un lote parcialmente aceptado:
+// su snd_feed actual ignora el retorno del callback. Aceptamos el lote
+// completo o ninguno, evitando cortar una tanda por la mitad.
 static inline size_t audioPushSamples(const int16_t* data, size_t frames) {
     if (!data || frames == 0) return 0;
+
+    if (frames > (AUDIO_RING_CAPACITY / 2)) {
+        audioDroppedFrames.fetch_add(
+            static_cast<uint32_t>(std::min<size_t>(frames, UINT32_MAX)),
+            std::memory_order_relaxed);
+        return 0;
+    }
 
     const uint32_t write = audioWriteIndex.load(std::memory_order_relaxed);
     const uint32_t read = audioReadIndex.load(std::memory_order_acquire);
     const uint32_t used = write - read;
     const uint32_t freeSamples =
-        (used >= AUDIO_RING_CAPACITY) ? 0 : AUDIO_RING_CAPACITY - used;
-    const size_t acceptedFrames =
-        std::min(frames, static_cast<size_t>(freeSamples / 2));
+        (used <= AUDIO_RING_CAPACITY) ? AUDIO_RING_CAPACITY - used : 0;
+    const size_t requiredSamples = frames * 2;
 
-    const size_t samples = acceptedFrames * 2;
-    for (size_t i = 0; i < samples; ++i) {
+    if (requiredSamples > freeSamples) {
+        audioDroppedFrames.fetch_add(
+            static_cast<uint32_t>(std::min<size_t>(frames, UINT32_MAX)),
+            std::memory_order_relaxed);
+        return 0;
+    }
+
+    for (size_t i = 0; i < requiredSamples; ++i) {
         audioRingBuffer[(write + static_cast<uint32_t>(i)) & AUDIO_RING_MASK] = data[i];
     }
 
-    if (samples != 0) {
-        audioWriteIndex.store(write + static_cast<uint32_t>(samples),
-                              std::memory_order_release);
-    }
-    return acceptedFrames;
+    audioWriteIndex.store(write + static_cast<uint32_t>(requiredSamples),
+                          std::memory_order_release);
+    return frames;
 }
 
 static inline void audioPushSample(int16_t left, int16_t right) {
     const uint32_t write = audioWriteIndex.load(std::memory_order_relaxed);
     const uint32_t read = audioReadIndex.load(std::memory_order_acquire);
-    if (write - read > AUDIO_RING_CAPACITY - 2) return;
+    const uint32_t used = write - read;
+
+    if (used > AUDIO_RING_CAPACITY - 2) {
+        audioDroppedFrames.fetch_add(1, std::memory_order_relaxed);
+        return;
+    }
 
     audioRingBuffer[write & AUDIO_RING_MASK] = left;
     audioRingBuffer[(write + 1) & AUDIO_RING_MASK] = right;
@@ -104,12 +129,33 @@ static void slBufferCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
         lastR = target[toCopy - 1];
     }
 
-    // Si falta audio, atenuar gradualmente la última muestra para evitar clics.
-    for (size_t i = toCopy; i < AUDIO_CHUNK_SAMPLES; i += 2) {
-        lastL = static_cast<int16_t>((static_cast<int32_t>(lastL) * 7) / 8);
-        lastR = static_cast<int16_t>((static_cast<int32_t>(lastR) * 7) / 8);
-        target[i] = lastL;
-        target[i + 1] = lastR;
+    const size_t missingFrames = (AUDIO_CHUNK_SAMPLES - toCopy) / 2;
+    if (missingFrames != 0) {
+        audioUnderrunFrames.fetch_add(
+            static_cast<uint32_t>(missingFrames), std::memory_order_relaxed);
+
+        // Rampa lineal corta para evitar un salto brusco; después queda silencio
+        // real, en vez de prolongar artificialmente la última muestra.
+        const size_t fadeFrames = std::min<size_t>(missingFrames, 128);
+        for (size_t frame = 0; frame < missingFrames; ++frame) {
+            int16_t outL = 0;
+            int16_t outR = 0;
+            if (frame < fadeFrames) {
+                const int32_t remaining =
+                    static_cast<int32_t>(fadeFrames - frame - 1);
+                outL = static_cast<int16_t>(
+                    (static_cast<int32_t>(lastL) * remaining) /
+                    static_cast<int32_t>(fadeFrames));
+                outR = static_cast<int16_t>(
+                    (static_cast<int32_t>(lastR) * remaining) /
+                    static_cast<int32_t>(fadeFrames));
+            }
+            const size_t index = toCopy + frame * 2;
+            target[index] = outL;
+            target[index + 1] = outR;
+        }
+        lastL = 0;
+        lastR = 0;
     }
 
     if (toCopy != 0) {
@@ -117,8 +163,12 @@ static void slBufferCallback(SLAndroidSimpleBufferQueueItf bq, void*) {
                              std::memory_order_release);
     }
 
-    (*bq)->Enqueue(bq, target,
-                   static_cast<SLuint32>(AUDIO_CHUNK_SAMPLES * sizeof(int16_t)));
+    const SLresult result = (*bq)->Enqueue(
+        bq, target,
+        static_cast<SLuint32>(AUDIO_CHUNK_SAMPLES * sizeof(int16_t)));
+    if (result != SL_RESULT_SUCCESS) {
+        audioEnqueueErrors.fetch_add(1, std::memory_order_relaxed);
+    }
 }
 
 static bool initOpenSL() {
@@ -173,6 +223,7 @@ static bool initOpenSL() {
 
     std::memset(playbackBuf, 0, sizeof(playbackBuf));
     currentBufIdx = 0;
+
     for (int i = 0; i < AUDIO_BUFFER_COUNT; ++i) {
         result = (*slBufferQueue)->Enqueue(
             slBufferQueue, playbackBuf[i],
@@ -185,6 +236,7 @@ static bool initOpenSL() {
 }
 
 static void shutdownOpenSL() {
+    // Destruir el reproductor detiene su cola y sus callbacks antes del reset.
     if (slPlayerObj) {
         (*slPlayerObj)->Destroy(slPlayerObj);
         slPlayerObj = nullptr;
