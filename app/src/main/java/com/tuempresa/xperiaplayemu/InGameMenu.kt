@@ -29,8 +29,6 @@ object InGameMenu {
         onAnalogChanged: (Boolean) -> Boolean,
         onVibrateChanged: (Boolean) -> Unit,
         onRgb32Changed: (Boolean) -> Unit,
-        initialFxaaEnabled: Boolean,
-        onFxaaChanged: (Boolean) -> Unit,
         enhancedResolutionAvailable: Boolean,
         onEnhancedResolutionChanged: (Boolean) -> Unit,
         onQuickSave: () -> Unit,
@@ -48,7 +46,6 @@ object InGameMenu {
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
         var rgb32On = prefs.getBoolean("ps1_rgb32", true)
         var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
-        var fxaaOn = initialFxaaEnabled
 
         val options = arrayOf(
             if (analogOn) {
@@ -81,12 +78,6 @@ object InGameMenu {
                 "✨ Resolución Mejorada 2X: ACTIVADA"
             } else {
                 "✨ Resolución Mejorada 2X: DESACTIVADA"
-            },
-
-            if (fxaaOn) {
-                "🪄 FXAA (Suavizado de Bordes): ENCENDIDO"
-            } else {
-                "🪄 FXAA (Suavizado de Bordes): APAGADO"
             },
 
             "📐 Editar Posición y Tamaño de Controles",
@@ -196,7 +187,7 @@ object InGameMenu {
                         if (!enhancedResolutionAvailable) {
                             Toast.makeText(
                                 activity,
-                                "Este core no incluye el plugin gráfico NEON necesario para la resolución 2X.",
+                                "Este núcleo no ofrece Texture Fixup para corregir los defectos de textura de 2X. La opción queda bloqueada para evitar errores gráficos.",
                                 Toast.LENGTH_LONG
                             ).show()
                         } else {
@@ -218,32 +209,21 @@ object InGameMenu {
                     }
 
                     5 -> {
-                        fxaaOn = !fxaaOn
-                        prefs.edit().putBoolean("ps1_fxaa", fxaaOn).apply()
-                        onFxaaChanged(fxaaOn)
-                        Toast.makeText(
-                            activity,
-                            if (fxaaOn) "FXAA por software activado." else "FXAA por software desactivado.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-
-                    6 -> {
                         gamepadView.startEditMode()
                     }
 
-                    7 -> {
+                    6 -> {
                         gamepadView.resetToDefaultPositions(
                             loadSaved = false
                         )
                         gamepadView.saveLayout()
                     }
 
-                    8 -> onQuickSave()
+                    7 -> onQuickSave()
 
-                    9 -> onQuickLoad()
+                    8 -> onQuickLoad()
 
-                    10 -> onRestartGame()
+                    9 -> onRestartGame()
 
                 }
 
