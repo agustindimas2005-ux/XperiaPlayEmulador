@@ -14,6 +14,7 @@
 #include <mutex>
 #include <cstring>
 #include <cstdlib>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -97,33 +98,64 @@ static void applyFxaa(uint32_t* pixels, unsigned width, unsigned height, unsigne
     for (unsigned y = 0; y < height; ++y)
         std::memcpy(fxaaScratch.data() + static_cast<size_t>(y) * width,
                     pixels + static_cast<size_t>(y) * stride, width * sizeof(uint32_t));
-    const auto sample = [&](int x, int y) -> uint32_t {
-        x = std::max(0, std::min(x, static_cast<int>(width) - 1));
-        y = std::max(0, std::min(y, static_cast<int>(height) - 1));
-        return fxaaScratch[static_cast<size_t>(y) * width + static_cast<unsigned>(x)];
+
+    struct Color { float r, g, b; };
+    const auto sample = [&](float fx, float fy) -> Color {
+        fx = std::max(0.0f, std::min(fx, static_cast<float>(width - 1)));
+        fy = std::max(0.0f, std::min(fy, static_cast<float>(height - 1)));
+        const unsigned x0 = static_cast<unsigned>(fx), y0 = static_cast<unsigned>(fy);
+        const unsigned x1 = std::min(x0 + 1, width - 1), y1 = std::min(y0 + 1, height - 1);
+        const float tx = fx - x0, ty = fy - y0;
+        const uint32_t p00 = fxaaScratch[static_cast<size_t>(y0) * width + x0];
+        const uint32_t p10 = fxaaScratch[static_cast<size_t>(y0) * width + x1];
+        const uint32_t p01 = fxaaScratch[static_cast<size_t>(y1) * width + x0];
+        const uint32_t p11 = fxaaScratch[static_cast<size_t>(y1) * width + x1];
+        const auto channel = [&](unsigned shift) {
+            const float top = static_cast<float>((p00 >> shift) & 255u) * (1.0f - tx) +
+                              static_cast<float>((p10 >> shift) & 255u) * tx;
+            const float bottom = static_cast<float>((p01 >> shift) & 255u) * (1.0f - tx) +
+                                 static_cast<float>((p11 >> shift) & 255u) * tx;
+            return top * (1.0f - ty) + bottom * ty;
+        };
+        return {channel(16), channel(8), channel(0)};
     };
+    const auto luma = [](const Color& c) {
+        return (c.r * 0.299f + c.g * 0.587f + c.b * 0.114f) / 255.0f;
+    };
+    const auto mix = [](const Color& a, const Color& b, float t) -> Color {
+        return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t};
+    };
+
     for (unsigned y = 1; y + 1 < height; ++y) {
         for (unsigned x = 1; x + 1 < width; ++x) {
-            const uint32_t center = sample(static_cast<int>(x), static_cast<int>(y));
-            const unsigned l = fxaaLuma(center);
-            const unsigned ln = fxaaLuma(sample(x, y - 1));
-            const unsigned ls = fxaaLuma(sample(x, y + 1));
-            const unsigned lw = fxaaLuma(sample(x - 1, y));
-            const unsigned le = fxaaLuma(sample(x + 1, y));
-            const unsigned lo = std::min(l, std::min(std::min(ln, ls), std::min(lw, le)));
-            const unsigned hi = std::max(l, std::max(std::max(ln, ls), std::max(lw, le)));
-            if (hi - lo < std::max(10u, hi / 8u)) continue;
-            // Blend across the edge, not along it, to soften stair-stepped contours.
-            const bool horizontalEdge = (std::abs(static_cast<int>(ln) - static_cast<int>(ls)) >=
-                                         std::abs(static_cast<int>(lw) - static_cast<int>(le)));
-            const uint32_t a = horizontalEdge ? sample(x, y - 1) : sample(x - 1, y);
-            const uint32_t b = horizontalEdge ? sample(x, y + 1) : sample(x + 1, y);
-            const unsigned ar = ((a >> 16) & 255u), ag = ((a >> 8) & 255u), ab = a & 255u;
-            const unsigned br = ((b >> 16) & 255u), bg = ((b >> 8) & 255u), bb = b & 255u;
-            const unsigned cr = ((center >> 16) & 255u), cg = ((center >> 8) & 255u), cb = center & 255u;
-            const unsigned rr = (cr * 2u + (ar + br) / 2u) / 3u;
-            const unsigned rg = (cg * 2u + (ag + bg) / 2u) / 3u;
-            const unsigned rb = (cb * 2u + (ab + bb) / 2u) / 3u;
+            const float px = static_cast<float>(x), py = static_cast<float>(y);
+            const Color nw = sample(px - 1.0f, py - 1.0f), ne = sample(px + 1.0f, py - 1.0f);
+            const Color sw = sample(px - 1.0f, py + 1.0f), se = sample(px + 1.0f, py + 1.0f);
+            const Color center = sample(px, py);
+            const float lnw = luma(nw), lne = luma(ne), lsw = luma(sw), lse = luma(se);
+            const float lm = luma(center);
+            const float lmin = std::min(lm, std::min(std::min(lnw, lne), std::min(lsw, lse)));
+            const float lmax = std::max(lm, std::max(std::max(lnw, lne), std::max(lsw, lse)));
+            if (lmax - lmin < std::max(0.0833f, lmax * 0.166f)) continue;
+
+            float dx = -((lnw + lne) - (lsw + lse));
+            float dy =  ((lnw + lsw) - (lne + lse));
+            const float reduce = std::max((lnw + lne + lsw + lse) * 0.03125f, 1.0f / 128.0f);
+            const float reciprocal = 1.0f / (std::min(std::fabs(dx), std::fabs(dy)) + reduce);
+            dx = std::max(-8.0f, std::min(8.0f, dx * reciprocal));
+            dy = std::max(-8.0f, std::min(8.0f, dy * reciprocal));
+
+            const Color a1 = sample(px + dx * (-1.0f / 6.0f), py + dy * (-1.0f / 6.0f));
+            const Color a2 = sample(px + dx * ( 1.0f / 6.0f), py + dy * ( 1.0f / 6.0f));
+            const Color resultA = mix(a1, a2, 0.5f);
+            const Color b1 = sample(px - dx * 0.5f, py - dy * 0.5f);
+            const Color b2 = sample(px + dx * 0.5f, py + dy * 0.5f);
+            const Color resultB = mix(resultA, mix(b1, b2, 0.5f), 0.5f);
+            const float lb = luma(resultB);
+            const Color result = (lb < lmin || lb > lmax) ? resultA : resultB;
+            const unsigned rr = static_cast<unsigned>(std::max(0.0f, std::min(255.0f, result.r)));
+            const unsigned rg = static_cast<unsigned>(std::max(0.0f, std::min(255.0f, result.g)));
+            const unsigned rb = static_cast<unsigned>(std::max(0.0f, std::min(255.0f, result.b)));
             pixels[static_cast<size_t>(y) * stride + x] = 0xff000000u | (rr << 16) | (rg << 8) | rb;
         }
     }
