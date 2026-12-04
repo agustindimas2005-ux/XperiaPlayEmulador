@@ -257,10 +257,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private fun quickStateFile(): File {
         val folder = File(filesDir, "quick_states")
         if (!folder.exists()) folder.mkdirs()
-        val safeName = File(gamePath).name
+        val baseName = File(gamePath).name
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
             .ifBlank { "current_game" }
-        return File(folder, "$safeName.state")
+        val uniqueName = Integer.toHexString(gamePath.hashCode())
+        return File(folder, "${baseName}_${uniqueName}.state")
     }
 
     private fun requestQuickState(operation: Int) {
