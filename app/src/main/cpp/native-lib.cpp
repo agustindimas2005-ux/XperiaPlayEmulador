@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <fstream>
 #include <vector>
+#include <iterator>
 
 #include "audio_engine.h"
 
