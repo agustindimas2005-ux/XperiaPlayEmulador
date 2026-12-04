@@ -45,6 +45,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun getCoreStatus(): String
     external fun setAnalogMode(enabled: Boolean)
     external fun setRGB32Output(enabled: Boolean)
+    external fun isEnhancedResolutionAvailable(): Boolean
+    external fun setEnhancedResolution(enabled: Boolean)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(
         padId: Int,
@@ -65,6 +67,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var vibrateEnabled = false
     private var analogEnabled = true
     private var rgb32Enabled = false
+    private var enhancedResolutionEnabled = false
 
     private var emuMode = "PS1"
     private var biosPath = ""
@@ -88,9 +91,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         vibrateEnabled = prefs.getBoolean("vibrate", false)
         analogEnabled = prefs.getBoolean("ps1_analog", true)
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", false)
+        enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
 
-        // Configurar RGB32 antes de iniciar el core.
+        // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
+        // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
             this,
@@ -174,6 +179,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 onRgb32Changed = {
                     rgb32Enabled = it
                     setRGB32Output(it)
+                },
+
+                enhancedResolutionAvailable = isEnhancedResolutionAvailable(),
+                onEnhancedResolutionChanged = {
+                    enhancedResolutionEnabled = it
+                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean("ps1_enhanced_resolution_2x", it)
+                        .apply()
+                    setEnhancedResolution(it)
                 },
 
                 onQuickSave = { requestQuickState(1) },
@@ -411,6 +426,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         setAnalogMode(analogEnabled)
         setRGB32Output(rgb32Enabled)
+        // Aplicar el valor guardado cuando el core consulte sus variables.
+        // El setter solo actúa si el core confirma que tiene GPU NEON.
+        if (isEnhancedResolutionAvailable()) {
+            setEnhancedResolution(enhancedResolutionEnabled)
+        }
 
         Thread(
             null,
