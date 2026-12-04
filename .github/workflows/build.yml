@@ -2,7 +2,7 @@ name: Compilar APK Xperia Play Emu
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "x2-texture-fixup-fxaa" ]
   workflow_dispatch:
 
 jobs:
@@ -84,4 +84,3 @@ jobs:
         with:
           name: XperiaPlayEmu-APK
           path: app/build/outputs/apk/debug/app-debug.apk
-          
