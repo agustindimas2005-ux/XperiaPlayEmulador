@@ -75,6 +75,8 @@ static std::mutex windowMutex;
 
 static std::atomic<bool> isRunning(false);
 static std::atomic<bool> analogModeEnabled(true);
+static std::atomic<bool> activeAnalogMode(true);
+static std::atomic<bool> analogModeApplied(false);
 static std::atomic<bool> rgb32OutputEnabled(false);
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
@@ -103,12 +105,13 @@ static constexpr unsigned RETRO_DEVICE_PSE_DUALSHOCK = 517;
 
 static void applyControllerDevice() {
     if (!fnSetDevice) return;
+    const bool useAnalog = analogModeEnabled.load(std::memory_order_relaxed);
     fnSetDevice(
         0,
-        analogModeEnabled.load(std::memory_order_relaxed)
-            ? RETRO_DEVICE_PSE_DUALSHOCK
-            : RETRO_DEVICE_JOYPAD
+        useAnalog ? RETRO_DEVICE_PSE_DUALSHOCK : RETRO_DEVICE_JOYPAD
     );
+    activeAnalogMode.store(useAnalog, std::memory_order_relaxed);
+    analogModeApplied.store(true, std::memory_order_release);
 }
 
 static std::atomic<int> pendingStateCommand{0};
@@ -446,6 +449,17 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAnalogMode(
     applyControllerDevice();
 }
 
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_getAnalogMode(
+    JNIEnv*, jobject
+) {
+    if (analogModeApplied.load(std::memory_order_acquire)) {
+        return activeAnalogMode.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
+    }
+    return analogModeEnabled.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
+}
+
 
 // ---------------------------------------------------------
 // JNI: RESOLUCIÓN MEJORADA NEON 2X
@@ -555,6 +569,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
     audioResetQueue();
     neonEnhancementAvailable.store(false);
+    analogModeApplied.store(false, std::memory_order_release);
     isRunning = true;
 
     if (!initOpenSL()) {
@@ -790,6 +805,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     }
 
     isRunning = false;
+    analogModeApplied.store(false, std::memory_order_release);
     fnSetDevice = nullptr;
 
     if (retro_deinit) {
