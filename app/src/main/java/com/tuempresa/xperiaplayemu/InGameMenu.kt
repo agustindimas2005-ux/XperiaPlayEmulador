@@ -28,6 +28,8 @@ object InGameMenu {
         onAnalogChanged: (Boolean) -> Unit,
         onVibrateChanged: (Boolean) -> Unit,
         onRgb32Changed: (Boolean) -> Unit,
+        enhancedResolutionAvailable: Boolean,
+        onEnhancedResolutionChanged: (Boolean) -> Unit,
         onQuickSave: () -> Unit,
         onQuickLoad: () -> Unit,
         onRestartGame: () -> Unit,
@@ -42,6 +44,7 @@ object InGameMenu {
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
         var rgb32On = prefs.getBoolean("ps1_rgb32", false)
+        var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
 
         val options = arrayOf(
             if (analogOn) {
@@ -66,6 +69,14 @@ object InGameMenu {
                 "🎨 RGB32 Output (PS1): ENCENDIDO"
             } else {
                 "🎨 RGB32 Output (PS1): APAGADO"
+            },
+
+            if (!enhancedResolutionAvailable) {
+                "✨ Resolución Mejorada 2X: NO DISPONIBLE EN ESTE CORE"
+            } else if (enhancedResolutionOn) {
+                "✨ Resolución Mejorada 2X: ACTIVADA"
+            } else {
+                "✨ Resolución Mejorada 2X: DESACTIVADA"
             },
 
             "📐 Editar Posición y Tamaño de Controles",
@@ -171,21 +182,46 @@ object InGameMenu {
                     }
 
                     4 -> {
-                        gamepadView.startEditMode()
+                        if (!enhancedResolutionAvailable) {
+                            Toast.makeText(
+                                activity,
+                                "Este core no incluye el plugin gráfico NEON necesario para la resolución 2X.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            enhancedResolutionOn = !enhancedResolutionOn
+                            prefs.edit()
+                                .putBoolean("ps1_enhanced_resolution_2x", enhancedResolutionOn)
+                                .apply()
+                            onEnhancedResolutionChanged(enhancedResolutionOn)
+                            Toast.makeText(
+                                activity,
+                                if (enhancedResolutionOn) {
+                                    "Resolución mejorada 2X activada. El plugin gráfico se actualizará ahora."
+                                } else {
+                                    "Resolución mejorada 2X desactivada."
+                                },
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
                     }
 
                     5 -> {
+                        gamepadView.startEditMode()
+                    }
+
+                    6 -> {
                         gamepadView.resetToDefaultPositions(
                             loadSaved = false
                         )
                         gamepadView.saveLayout()
                     }
 
-                    6 -> onQuickSave()
+                    7 -> onQuickSave()
 
-                    7 -> onQuickLoad()
+                    8 -> onQuickLoad()
 
-                    8 -> onRestartGame()
+                    9 -> onRestartGame()
                 }
 
                 onHideBars()
