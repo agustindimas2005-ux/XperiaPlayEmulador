@@ -77,7 +77,9 @@ void main() {
         float y=luma(color); color=clamp(vec3(y)+(color-vec3(y))*1.28,0.0,1.0);
     }
     if (flagEnabled(2.0)) {
-        float scan=0.78+0.22*(0.5+0.5*cos(gl_FragCoord.y*3.14159265)); color*=scan;
+        float sourceLine = floor(vTexCoord.y / uInverseSize.y);
+        float scan = mod(sourceLine, 2.0) < 1.0 ? 0.84 : 1.0;
+        color *= scan;
     }
     if (flagEnabled(4.0)) {
         float s=mod(floor(gl_FragCoord.x),3.0);
@@ -331,6 +333,17 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
                         static_cast<GLsizei>(height), uploadFormat, GL_UNSIGNED_BYTE, uploadData);
     }
 
+    hasFrame_ = true;
+    return drawCached(shaderFlags, aspectMode);
+}
+
+bool GlesRenderer::redraw(unsigned shaderFlags, unsigned aspectMode) {
+    if (!hasFrame_ || display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT || texture_ == 0) return false;
+    if (eglGetCurrentContext() != context_ && eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE) return false;
+    return drawCached(shaderFlags, aspectMode);
+}
+
+bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode) {
     eglQuerySurface(display_, surface_, EGL_WIDTH, &surfaceWidth_);
     eglQuerySurface(display_, surface_, EGL_HEIGHT, &surfaceHeight_);
     if (surfaceWidth_ <= 0 || surfaceHeight_ <= 0) return false;
@@ -373,6 +386,7 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     glDisableVertexAttribArray(static_cast<GLuint>(texCoordLoc_));
 
     return eglSwapBuffers(display_, surface_) == EGL_TRUE;
+
 }
 
 void GlesRenderer::shutdown() {
@@ -394,6 +408,7 @@ void GlesRenderer::shutdown() {
     program_ = 0;
     texture_ = 0;
     textureWidth_ = textureHeight_ = 0;
+    hasFrame_ = false;
     surfaceWidth_ = surfaceHeight_ = 0;
     rgba_.clear();
     bgraUploadSupported_ = false;
