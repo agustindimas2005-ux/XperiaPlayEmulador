@@ -85,6 +85,7 @@ static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<unsigned> shaderFlags(0);
 static std::atomic<unsigned> aspectRatioMode(0);
+static std::atomic<bool> aspectRedrawPending(false);
 static bool glesRendererReady = false;
 static std::atomic<bool> varUpdated(true);
 
@@ -520,6 +521,7 @@ JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setAspectRatioMode(JNIEnv*, jobject, jint mode) {
     aspectRatioMode.store(static_cast<unsigned>(mode < 0 ? 0 : (mode > 2 ? 2 : mode)),
                           std::memory_order_relaxed);
+    aspectRedrawPending.store(true, std::memory_order_release);
 }
 
 // ---------------------------------------------------------
@@ -802,6 +804,16 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
         while (isRunning) {
             retro_run();
+            // Si el juego está pausado y el core no envía un fotograma nuevo,
+            // volver a presentar la última textura con el encuadre solicitado.
+            if (aspectRedrawPending.exchange(false, std::memory_order_acq_rel)) {
+                std::lock_guard<std::mutex> frameLock(windowMutex);
+                if (glesRendererReady && emulatorWindow) {
+                    gGlesRenderer.redraw(
+                        shaderFlags.load(std::memory_order_relaxed),
+                        aspectRatioMode.load(std::memory_order_relaxed));
+                }
+            }
             if (controllerChangePending.exchange(false, std::memory_order_acq_rel)) {
                 applyControllerDevice();
             }
