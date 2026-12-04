@@ -165,8 +165,11 @@ static bool core_environment(unsigned cmd, void *data) {
                 "pcsx_rearmed_pad1type"
             ) == 0
         ) {
+            // PCSX-ReARMed distingue "analog" (mando analógico genérico)
+            // de "dualshock" (DualShock con sticks analógicos). Para esta
+            // opción necesitamos seleccionar explícitamente DualShock.
             var->value =
-                analogModeEnabled ? "analog" : "standard";
+                analogModeEnabled.load(std::memory_order_relaxed) ? "dualshock" : "standard";
 
             return true;
         }
