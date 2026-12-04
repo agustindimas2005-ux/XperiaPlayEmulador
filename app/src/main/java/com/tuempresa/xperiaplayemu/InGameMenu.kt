@@ -228,7 +228,7 @@ object InGameMenu {
 
                     9 -> onRestartGame()
 
-                    10 -> ShaderManager.showPicker(activity, currentShaderPath, onShaderSelected)
+                    10 -> activity.window.decorView.post {\n                        ShaderManager.showPicker(activity, currentShaderPath, onShaderSelected)\n                    }
                 }
 
                 onHideBars()
