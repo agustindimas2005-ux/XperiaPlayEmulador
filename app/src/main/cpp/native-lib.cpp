@@ -334,8 +334,15 @@ static void updateExternalShaderIfNeeded() {
         std::ifstream in(path, std::ios::binary);
         if (in) {
             std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            if (source.find("precision ") == std::string::npos)
-                source = "precision mediump float;\n" + source;
+            if (source.find("precision ") == std::string::npos) {
+                if (source.rfind("#version 100", 0) == 0) {
+                    const size_t lineEnd = source.find('\n');
+                    if (lineEnd != std::string::npos)
+                        source.insert(lineEnd + 1, "precision mediump float;\n");
+                } else {
+                    source = "precision mediump float;\n" + source;
+                }
+            }
             if (source.find("void main") != std::string::npos &&
                 source.find("gl_FragColor") != std::string::npos &&
                 source.find("uTexture") != std::string::npos &&
@@ -671,6 +678,8 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         lastStatusMsg = "Error al iniciar audio";
         shutdownOpenSL();
         isRunning = false;
+        destroyGlRenderer();
+        { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
         env->ReleaseStringUTFChars(saveDir, sDir);
@@ -688,6 +697,8 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         isRunning = false;
 
         shutdownOpenSL();
+        destroyGlRenderer();
+        { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
 
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
@@ -765,6 +776,8 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         isRunning = false;
         dlclose(handle);
         shutdownOpenSL();
+        destroyGlRenderer();
+        { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
         env->ReleaseStringUTFChars(saveDir, sDir);
