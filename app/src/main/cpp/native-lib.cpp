@@ -302,39 +302,11 @@ static void core_video_refresh(
 // ---------------------------------------------------------
 
 static void core_audio_sample(int16_t l, int16_t r) {
-
-    audioMutex.lock();
-
-    if (audioRingBuffer.size() < 48000) {
-        audioRingBuffer.push_back(l);
-        audioRingBuffer.push_back(r);
-    }
-
-    audioMutex.unlock();
+    audioPushSample(l, r);
 }
 
-static size_t core_audio_sample_batch(
-    const int16_t* d,
-    size_t f
-) {
-
-    if (!d || f == 0) {
-        return 0;
-    }
-
-    audioMutex.lock();
-
-    if (audioRingBuffer.size() < 48000) {
-        audioRingBuffer.insert(
-            audioRingBuffer.end(),
-            d,
-            d + (f * 2)
-        );
-    }
-
-    audioMutex.unlock();
-
-    return f;
+static size_t core_audio_sample_batch(const int16_t* d, size_t f) {
+    return audioPushSamples(d, f);
 }
 
 
@@ -467,9 +439,18 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         lastH = 0;
     }
 
+    audioResetQueue();
     isRunning = true;
 
-    initOpenSL();
+    if (!initOpenSL()) {
+        lastStatusMsg = "Error al iniciar audio";
+        shutdownOpenSL();
+        isRunning = false;
+        env->ReleaseStringUTFChars(romPath, rom);
+        env->ReleaseStringUTFChars(coreLibPath, corePath);
+        env->ReleaseStringUTFChars(saveDir, sDir);
+        return;
+    }
 
     void* handle = dlopen(
         corePath,
@@ -571,9 +552,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
             retro_run();
 
-            audioMutex.lock();
-            size_t qSize = audioRingBuffer.size();
-            audioMutex.unlock();
+            size_t qSize = audioQueuedSamples();
 
             long stepMicros = 16666;
 
