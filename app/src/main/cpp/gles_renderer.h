@@ -3,6 +3,7 @@
 #include <android/native_window.h>
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 #include <cstdint>
 #include <cstddef>
 #include <vector>
@@ -29,6 +30,7 @@ private:
     unsigned textureHeight_ = 0;
     int surfaceWidth_ = 0;
     int surfaceHeight_ = 0;
+    bool bgraUploadSupported_ = false;
     std::vector<uint8_t> rgba_;
 
     bool createProgram();
