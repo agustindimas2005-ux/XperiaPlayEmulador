@@ -278,6 +278,17 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val message = if (!accepted) "El emulador todavía no está listo." else
             if (operation == 1) "Guardado rápido solicitado…" else "Carga rápida solicitada…"
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        if (accepted) {
+            uiHandler.postDelayed({
+                if (!isFinishing) {
+                    val status = getCoreStatus()
+                    if (status.contains("Estado") || status.contains("guardado") ||
+                        status.contains("compatible") || status.contains("archivo")) {
+                        Toast.makeText(this, status, Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, 500)
+        }
         hideSystemBars()
     }
 
@@ -292,6 +303,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     if (accepted) "Reinicio solicitado…" else "El emulador todavía no está listo.",
                     Toast.LENGTH_SHORT
                 ).show()
+                if (accepted) {
+                    uiHandler.postDelayed({
+                        if (!isFinishing) {
+                            val status = getCoreStatus()
+                            if (status.contains("reiniciado") || status.contains("cargar el juego")) {
+                                Toast.makeText(this, status, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                    }, 500)
+                }
                 hideSystemBars()
             }
             .setNegativeButton("Cancelar") { _, _ -> hideSystemBars() }
