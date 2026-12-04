@@ -205,7 +205,11 @@ bool GlesRenderer::init(ANativeWindow* window) {
 
     eglQuerySurface(display_, surface_, EGL_WIDTH, &surfaceWidth_);
     eglQuerySurface(display_, surface_, EGL_HEIGHT, &surfaceHeight_);
-    return glGetError() == GL_NO_ERROR;
+    if (glGetError() != GL_NO_ERROR) {
+        shutdown();
+        return false;
+    }
+    return true;
 }
 
 bool GlesRenderer::convertFrame(const void* data, unsigned width, unsigned height,
@@ -221,9 +225,10 @@ bool GlesRenderer::convertFrame(const void* data, unsigned width, unsigned heigh
             const auto* row = reinterpret_cast<const uint32_t*>(bytes + static_cast<size_t>(y) * pitch);
             for (unsigned x = 0; x < width; ++x) {
                 const uint32_t p = row[x];
-                out[x*4+0] = static_cast<uint8_t>((p >> 0) & 255);
+                // Libretro XRGB8888 llega como 0x00RRGGBB.
+                out[x*4+0] = static_cast<uint8_t>((p >> 16) & 255);
                 out[x*4+1] = static_cast<uint8_t>((p >> 8) & 255);
-                out[x*4+2] = static_cast<uint8_t>((p >> 16) & 255);
+                out[x*4+2] = static_cast<uint8_t>(p & 255);
                 out[x*4+3] = 255;
             }
         } else {
@@ -231,9 +236,10 @@ bool GlesRenderer::convertFrame(const void* data, unsigned width, unsigned heigh
             for (unsigned x = 0; x < width; ++x) {
                 const uint16_t p = row[x];
                 if (pixelFormat == 2) {
-                    out[x*4+0] = static_cast<uint8_t>(((p >> 11) & 31) * 255 / 31);
+                    // RGB565: los 5 bits menos significativos representan rojo.
+                    out[x*4+0] = static_cast<uint8_t>((p & 31) * 255 / 31);
                     out[x*4+1] = static_cast<uint8_t>(((p >> 5) & 63) * 255 / 63);
-                    out[x*4+2] = static_cast<uint8_t>((p & 31) * 255 / 31);
+                    out[x*4+2] = static_cast<uint8_t>(((p >> 11) & 31) * 255 / 31);
                 } else {
                     out[x*4+0] = static_cast<uint8_t>((p & 31) * 255 / 31);
                     out[x*4+1] = static_cast<uint8_t>(((p >> 5) & 31) * 255 / 31);
