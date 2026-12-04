@@ -11,7 +11,7 @@ class GlesRenderer {
 public:
     bool init(ANativeWindow* window);
     bool render(const void* data, unsigned width, unsigned height, size_t pitch,
-                unsigned pixelFormat, unsigned shaderFlags);
+                unsigned pixelFormat, unsigned shaderFlags, unsigned aspectMode);
     void shutdown();
 
 private:
