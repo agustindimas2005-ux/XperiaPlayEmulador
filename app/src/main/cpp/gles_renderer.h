@@ -25,6 +25,7 @@ private:
     GLint samplerLoc_ = -1;
     GLint fxaaLoc_ = -1;
     GLint inverseSizeLoc_ = -1;
+    bool bgraUploadSupported_ = false;
     unsigned textureWidth_ = 0;
     unsigned textureHeight_ = 0;
     int surfaceWidth_ = 0;
