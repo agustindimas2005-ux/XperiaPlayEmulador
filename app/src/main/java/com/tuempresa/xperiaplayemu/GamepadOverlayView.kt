@@ -28,6 +28,7 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
     private val pointers = mutableMapOf<Int, Pair<ControlId, Int>>()
     private var dragItem: ControlItem? = null
     private var dragDX = 0f; private var dragDY = 0f; private var initDone = false
+    private var editSnapshot: List<ControlItem>? = null
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         super.onSizeChanged(w, h, ow, oh)
@@ -54,8 +55,43 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
     }
 
     fun startEditMode() {
-        isEditMode = true; selectedItem = items.firstOrNull { it.id == ControlId.DPAD }
-        selectedItem?.let { onItemSelected?.invoke(it) }; onEditToggle?.invoke(true); invalidate()
+        editSnapshot = items.map { it.copy() }
+        isEditMode = true
+        selectedItem = items.firstOrNull { it.id == ControlId.DPAD }
+        selectedItem?.let { onItemSelected?.invoke(it) }
+        onEditToggle?.invoke(true)
+        invalidate()
+    }
+
+    fun acceptEditMode() {
+        saveLayout()
+        editSnapshot = null
+        isEditMode = false
+        selectedItem = null
+        dragItem = null
+        onEditToggle?.invoke(false)
+        invalidate()
+    }
+
+    fun cancelEditMode() {
+        val snapshot = editSnapshot
+        if (snapshot != null) {
+            items.clear()
+            items.addAll(snapshot.map { it.copy() })
+        }
+        editSnapshot = null
+        isEditMode = false
+        selectedItem = null
+        dragItem = null
+        onEditToggle?.invoke(false)
+        invalidate()
+    }
+
+    fun resetEditModeToDefaults() {
+        resetToDefaultPositions(loadSaved = false)
+        selectedItem = items.firstOrNull { it.id == ControlId.DPAD }
+        selectedItem?.let { onItemSelected?.invoke(it) }
+        invalidate()
     }
 
     fun saveLayout() {
@@ -74,12 +110,11 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
         if (isEditMode) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> items.lastOrNull { !(it.id.isAnalog && !showAnalogs) && hypot(ev.x - it.cx, ev.y - it.cy) <= u * it.scale * 2.1f }?.let {
-                    if (it.id == ControlId.MENU) { isEditMode = false; selectedItem = null; saveLayout(); onEditToggle?.invoke(false) }
-                    else { selectedItem = it; dragItem = it; dragDX = it.cx - ev.x; dragDY = it.cy - ev.y; onItemSelected?.invoke(it) }
+                    selectedItem = it; dragItem = it; dragDX = it.cx - ev.x; dragDY = it.cy - ev.y; onItemSelected?.invoke(it)
                     invalidate()
                 }
                 MotionEvent.ACTION_MOVE -> dragItem?.let { it.cx = (ev.x + dragDX).coerceIn(30f, width - 30f); it.cy = (ev.y + dragDY).coerceIn(30f, height - 30f); invalidate() }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { if (dragItem != null) { saveLayout(); dragItem = null } }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { dragItem = null }
             }
             return true
         }
