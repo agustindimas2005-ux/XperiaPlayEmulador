@@ -2,7 +2,7 @@ name: Compilar APK Xperia Play Emu - recuperación de video
 
 on:
   push:
-    branches: [ "main", "joystick-shader-system-experiment", "joystick-shader-system-fix", "cleanup-autosave-rgb32" ]
+    branches: [ "main", "joystick-shader-system-experiment", "joystick-shader-system-fix", "cleanup-autosave-rgb32", "x2-texture-fixup-fxaa" ]
   workflow_dispatch:
 
 jobs:
