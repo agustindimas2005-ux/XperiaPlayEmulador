@@ -372,8 +372,8 @@ bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode) {
     glBindTexture(GL_TEXTURE_2D, texture_);
     glUniform1i(samplerLoc_, 0);
     glUniform1i(shaderFlagsLoc_, static_cast<GLint>(shaderFlags));
-    glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(width),
-                1.0f / static_cast<float>(height));
+    glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(textureWidth_),
+                1.0f / static_cast<float>(textureHeight_));
 
     glEnableVertexAttribArray(static_cast<GLuint>(positionLoc_));
     glEnableVertexAttribArray(static_cast<GLuint>(texCoordLoc_));
