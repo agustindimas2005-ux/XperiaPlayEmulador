@@ -87,7 +87,6 @@ object InGameMenu {
             "💾 Guardar Estado Rápido",
             "📂 Cargar Estado Rápido",
             "🔁 Reiniciar Juego",
-            "🎨 Shaders Externos"
         )
 
         val dialog = AlertDialog.Builder(activity)
@@ -228,9 +227,6 @@ object InGameMenu {
 
                     9 -> onRestartGame()
 
-                    10 -> activity.window.decorView.post {
-                        ShaderManager.showPicker(activity, currentShaderPath, onShaderSelected)
-                    }
                 }
 
                 onHideBars()
