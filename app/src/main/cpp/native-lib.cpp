@@ -14,6 +14,9 @@
 #include <mutex>
 #include <cstring>
 #include <cstdint>
+#include <cstdio>
+#include <fstream>
+#include <vector>
 
 #include "audio_engine.h"
 
@@ -89,6 +92,9 @@ static std::string gSaveDir = "/data/local/tmp";
 static std::string lastStatusMsg = "Iniciando...";
 
 static void (*fnSetDevice)(unsigned, unsigned) = nullptr;
+static std::atomic<int> pendingStateCommand{0};
+static std::mutex statePathMutex;
+static std::string pendingStatePath;
 
 
 // ---------------------------------------------------------
@@ -419,6 +425,31 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setRGB32Output(
 }
 
 
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_requestStateOperation(
+    JNIEnv* env, jobject, jstring path, jint operation
+) {
+    if (!isRunning || (operation != 1 && operation != 2) || !path) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(path, nullptr);
+    if (!chars) return JNI_FALSE;
+    {
+        std::lock_guard<std::mutex> lock(statePathMutex);
+        pendingStatePath = chars;
+    }
+    env->ReleaseStringUTFChars(path, chars);
+    pendingStateCommand.store(operation, std::memory_order_release);
+    return JNI_TRUE;
+}
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_requestGameReset(JNIEnv*, jobject) {
+    if (!isRunning) return JNI_FALSE;
+    pendingStateCommand.store(3, std::memory_order_release);
+    return JNI_TRUE;
+}
+
 // ---------------------------------------------------------
 // INICIO DEL CORE
 // ---------------------------------------------------------
@@ -527,6 +558,11 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         (void (*)(void))
         dlsym(handle, "retro_run");
 
+    auto retro_reset = (void (*)(void))dlsym(handle, "retro_reset");
+    auto retro_serialize_size = (size_t (*)(void))dlsym(handle, "retro_serialize_size");
+    auto retro_serialize = (bool (*)(void*, size_t))dlsym(handle, "retro_serialize");
+    auto retro_unserialize = (bool (*)(const void*, size_t))dlsym(handle, "retro_unserialize");
+
     auto retro_get_system_av_info =
         (void (*)(retro_system_av_info*))
         dlsym(handle, "retro_get_system_av_info");
@@ -606,6 +642,51 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
         while (isRunning) {
             retro_run();
+
+            const int command = pendingStateCommand.exchange(0, std::memory_order_acq_rel);
+            if (command == 1 || command == 2) {
+                std::string path;
+                {
+                    std::lock_guard<std::mutex> lock(statePathMutex);
+                    path = pendingStatePath;
+                }
+                const size_t stateSize = retro_serialize_size ? retro_serialize_size() : 0;
+                if (command == 1) {
+                    if (stateSize && retro_serialize && !path.empty()) {
+                        std::vector<uint8_t> state(stateSize);
+                        if (retro_serialize(state.data(), state.size())) {
+                            const std::string tempPath = path + ".tmp";
+                            std::ofstream out(tempPath, std::ios::binary | std::ios::trunc);
+                            if (out) {
+                                out.write(reinterpret_cast<const char*>(state.data()), static_cast<std::streamsize>(state.size()));
+                                out.close();
+                                if (out && std::rename(tempPath.c_str(), path.c_str()) == 0)
+                                    lastStatusMsg = "Estado guardado correctamente";
+                                else {
+                                    std::remove(tempPath.c_str());
+                                    lastStatusMsg = "Error al escribir el estado";
+                                }
+                            } else lastStatusMsg = "No se pudo crear el archivo de guardado";
+                        } else lastStatusMsg = "El core no pudo guardar el estado";
+                    } else lastStatusMsg = "Este core no ofrece guardado rápido";
+                } else {
+                    std::ifstream in(path, std::ios::binary | std::ios::ate);
+                    if (stateSize && retro_unserialize && in &&
+                        static_cast<size_t>(in.tellg()) == stateSize) {
+                        std::vector<uint8_t> state(stateSize);
+                        in.seekg(0, std::ios::beg);
+                        in.read(reinterpret_cast<char*>(state.data()), static_cast<std::streamsize>(state.size()));
+                        if (in && retro_unserialize(state.data(), state.size()))
+                            lastStatusMsg = "Estado cargado correctamente";
+                        else lastStatusMsg = "El archivo de estado no es compatible";
+                    } else lastStatusMsg = "No existe un guardado rápido compatible";
+                }
+            } else if (command == 3) {
+                if (retro_reset) {
+                    retro_reset();
+                    lastStatusMsg = "Juego reiniciado";
+                } else lastStatusMsg = "Este core no admite reinicio por software";
+            }
 
             nextFrameTime += frameDuration;
             const auto now = std::chrono::steady_clock::now();
