@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun isEnhancedResolutionAvailable(): Boolean
     external fun setEnhancedResolution(enabled: Boolean)
     external fun setShaderFlags(flags: Int)
+    external fun setAspectRatioMode(mode: Int)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(
         padId: Int,
@@ -72,6 +73,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var rgb32Enabled = false
     private var enhancedResolutionEnabled = false
     private var shaderFlags = 0
+    private var aspectRatioMode = 0
 
     private var emuMode = "PS1"
     private var biosPath = ""
@@ -114,11 +116,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
         shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
+        aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
         setEnhancedResolution(enhancedResolutionEnabled)
         setShaderFlags(shaderFlags)
+        setAspectRatioMode(aspectRatioMode)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
@@ -209,6 +213,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
                 enhancedResolutionAvailable = isEnhancedResolutionAvailable(),
                 initialShaderFlags = shaderFlags,
+                initialAspectRatio = aspectRatioMode,
+                onAspectRatioChanged = { mode ->
+                    aspectRatioMode = mode.coerceIn(0, 2)
+                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+                        .edit().putInt("ps1_aspect_ratio", aspectRatioMode).apply()
+                    setAspectRatioMode(aspectRatioMode)
+                },
                 onShaderFlagsChanged = {
                     shaderFlags = it
                     setShaderFlags(it)
