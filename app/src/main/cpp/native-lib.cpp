@@ -80,7 +80,53 @@ static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> activeAnalogMode(true);
 static std::atomic<bool> analogModeApplied(false);
 static std::atomic<bool> rgb32OutputEnabled(true);
+static std::atomic<bool> fxaaEnabled(false);
+static std::atomic<bool> textureFixupEnabled(true);
 static std::atomic<bool> neonEnhancementEnabled(false);
+static std::vector<uint32_t> fxaaScratch;
+
+static inline unsigned fxaaLuma(uint32_t p) {
+    return (((p >> 16) & 0xff) * 77u + ((p >> 8) & 0xff) * 150u + (p & 0xff) * 29u) >> 8;
+}
+
+static void applyFxaa(uint32_t* pixels, unsigned width, unsigned height, unsigned stride) {
+    if (!fxaaEnabled.load(std::memory_order_relaxed) || width < 3 || height < 3) return;
+    const size_t count = static_cast<size_t>(width) * height;
+    if (fxaaScratch.size() < count) fxaaScratch.resize(count);
+    for (unsigned y = 0; y < height; ++y)
+        std::memcpy(fxaaScratch.data() + static_cast<size_t>(y) * width,
+                    pixels + static_cast<size_t>(y) * stride, width * sizeof(uint32_t));
+    const auto sample = [&](int x, int y) -> uint32_t {
+        x = std::max(0, std::min(x, static_cast<int>(width) - 1));
+        y = std::max(0, std::min(y, static_cast<int>(height) - 1));
+        return fxaaScratch[static_cast<size_t>(y) * width + static_cast<unsigned>(x)];
+    };
+    for (unsigned y = 1; y + 1 < height; ++y) {
+        for (unsigned x = 1; x + 1 < width; ++x) {
+            const uint32_t center = sample(static_cast<int>(x), static_cast<int>(y));
+            const unsigned l = fxaaLuma(center);
+            const unsigned ln = fxaaLuma(sample(x, y - 1));
+            const unsigned ls = fxaaLuma(sample(x, y + 1));
+            const unsigned lw = fxaaLuma(sample(x - 1, y));
+            const unsigned le = fxaaLuma(sample(x + 1, y));
+            const unsigned lo = std::min(l, std::min(std::min(ln, ls), std::min(lw, le)));
+            const unsigned hi = std::max(l, std::max(std::max(ln, ls), std::max(lw, le)));
+            if (hi - lo < std::max(10u, hi / 8u)) continue;
+            // Blend across the edge, not along it, to soften stair-stepped contours.
+            const bool horizontalEdge = (std::abs(static_cast<int>(ln) - static_cast<int>(ls)) >=
+                                         std::abs(static_cast<int>(lw) - static_cast<int>(le)));
+            const uint32_t a = horizontalEdge ? sample(x, y - 1) : sample(x - 1, y);
+            const uint32_t b = horizontalEdge ? sample(x, y + 1) : sample(x + 1, y);
+            const unsigned ar = ((a >> 16) & 255u), ag = ((a >> 8) & 255u), ab = a & 255u;
+            const unsigned br = ((b >> 16) & 255u), bg = ((b >> 8) & 255u), bb = b & 255u;
+            const unsigned cr = ((center >> 16) & 255u), cg = ((center >> 8) & 255u), cb = center & 255u;
+            const unsigned rr = (cr * 2u + (ar + br) / 2u) / 3u;
+            const unsigned rg = (cg * 2u + (ag + bg) / 2u) / 3u;
+            const unsigned rb = (cb * 2u + (ab + bb) / 2u) / 3u;
+            pixels[static_cast<size_t>(y) * stride + x] = 0xff000000u | (rr << 16) | (rg << 8) | rb;
+        }
+    }
+}
 static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<bool> varUpdated(true);
 
@@ -173,6 +219,19 @@ static bool core_environment(unsigned cmd, void *data) {
             var->value =
                 analogModeEnabled.load(std::memory_order_relaxed) ? "dualshock" : "standard";
 
+            return true;
+        }
+
+        // Texture Fixup oficial de PCSX-ReARMed para Enhanced Resolution.
+        // Solo tiene efecto si la versión del core descargada incluye esta opción.
+        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj_v2") == 0 ||
+            strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj") == 0) {
+            var->value = textureFixupEnabled.load(std::memory_order_relaxed) ? "enabled" : "disabled";
+            return true;
+        }
+        // Desactivar explícitamente el Speed Hack: puede causar defectos gráficos.
+        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_no_main") == 0) {
+            var->value = "disabled";
             return true;
         }
 
@@ -370,6 +429,9 @@ static void core_video_refresh(
             }
         }
 
+        if (fxaaEnabled.load(std::memory_order_relaxed)) {
+            applyFxaa(dst, copyW, copyH, buffer.stride);
+        }
         ANativeWindow_unlockAndPost(emulatorWindow);
     }
 }
@@ -483,6 +545,18 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
     // soporta NEON, leerá el valor durante retro_load_game().
     neonEnhancementEnabled.store(enabled == JNI_TRUE);
     varUpdated.store(true);
+}
+
+// ---------------------------------------------------------
+// JNI: FXAA SOFTWARE
+// ---------------------------------------------------------
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setFxaaEnabled(
+    JNIEnv*, jobject, jboolean enabled
+) {
+    fxaaEnabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------
