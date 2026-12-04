@@ -74,7 +74,7 @@ object ShaderManager {
             source.contains("gl_FragColor") &&
             source.contains("uTexture") &&
             source.contains("vTexCoord") &&
-            (!source.contains("#version") || source.contains("#version 100"))
+            (!source.contains("#version") || source.trimStart().startsWith("#version 100"))
     }
 
     private fun cachedPath(context: Context, name: String): String {
