@@ -86,6 +86,7 @@ static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<unsigned> shaderFlags(0);
 static std::atomic<unsigned> aspectRatioMode(0);
 static std::atomic<bool> aspectRedrawPending(false);
+static std::atomic<bool> stateRedrawPending(false);
 static bool glesRendererReady = false;
 static std::atomic<bool> varUpdated(true);
 
@@ -840,8 +841,10 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
                             if (out) {
                                 out.write(reinterpret_cast<const char*>(state.data()), static_cast<std::streamsize>(state.size()));
                                 out.close();
-                                if (out && std::rename(tempPath.c_str(), path.c_str()) == 0)
+                                if (out && std::rename(tempPath.c_str(), path.c_str()) == 0) {
                                     lastStatusMsg = "Estado guardado correctamente";
+                                    stateRedrawPending.store(true, std::memory_order_release);
+                                }
                                 else {
                                     std::remove(tempPath.c_str());
                                     lastStatusMsg = "Error al escribir el estado";
@@ -857,9 +860,10 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
                         std::vector<uint8_t> state(stateSize);
                         in.seekg(0, std::ios::beg);
                         in.read(reinterpret_cast<char*>(state.data()), static_cast<std::streamsize>(state.size()));
-                        if (in && retro_unserialize(state.data(), state.size()))
+                        if (in && retro_unserialize(state.data(), state.size())) {
                             lastStatusMsg = "Estado cargado correctamente";
-                        else lastStatusMsg = "El archivo de estado no es compatible";
+                            stateRedrawPending.store(true, std::memory_order_release);
+                        } else lastStatusMsg = "El archivo de estado no es compatible";
                     } else lastStatusMsg = "No existe un guardado rápido compatible";
                 }
             } else if (command == 3) {
@@ -891,7 +895,9 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
             // Si el core no emitió un fotograma nuevo (por ejemplo, en pausa),
             // redibujar la última textura, igual que en el arreglo de aspecto.
-            if (aspectRedrawPending.exchange(false, std::memory_order_acq_rel)) {
+            const bool redrawAspect = aspectRedrawPending.exchange(false, std::memory_order_acq_rel);
+            const bool redrawState = stateRedrawPending.exchange(false, std::memory_order_acq_rel);
+            if (redrawAspect || redrawState) {
                 std::lock_guard<std::mutex> frameLock(windowMutex);
                 if (glesRendererReady && emulatorWindow) {
                     gGlesRenderer.redraw(
