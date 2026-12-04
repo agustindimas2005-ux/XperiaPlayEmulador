@@ -47,7 +47,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setAnalogMode(enabled: Boolean)
     external fun getAnalogMode(): Boolean
     external fun setRGB32Output(enabled: Boolean)
-    external fun setFxaaEnabled(enabled: Boolean)
     external fun isEnhancedResolutionAvailable(): Boolean
     external fun setEnhancedResolution(enabled: Boolean)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
@@ -70,7 +69,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var vibrateEnabled = false
     private var analogEnabled = true
     private var rgb32Enabled = false
-    private var fxaaEnabled = false
     private var enhancedResolutionEnabled = false
 
     private var emuMode = "PS1"
@@ -112,12 +110,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 .apply()
         }
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
-        fxaaEnabled = prefs.getBoolean("ps1_fxaa", false)
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
-        setFxaaEnabled(fxaaEnabled)
         setEnhancedResolution(enhancedResolutionEnabled)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
@@ -205,16 +201,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 onRgb32Changed = {
                     rgb32Enabled = it
                     setRGB32Output(it)
-                },
-
-                initialFxaaEnabled = fxaaEnabled,
-                onFxaaChanged = {
-                    fxaaEnabled = it
-                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
-                        .edit()
-                        .putBoolean("ps1_fxaa", it)
-                        .apply()
-                    setFxaaEnabled(it)
                 },
 
                 enhancedResolutionAvailable = isEnhancedResolutionAvailable(),
