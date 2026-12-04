@@ -51,6 +51,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setEnhancedResolution(enabled: Boolean)
     external fun setShaderFlags(flags: Int)
     external fun setAspectRatioMode(mode: Int)
+    external fun setAudioEqBand(band: Int, gainDb: Float)
+    external fun setAudioLimiterEnabled(enabled: Boolean)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(
         padId: Int,
@@ -74,6 +76,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var enhancedResolutionEnabled = false
     private var shaderFlags = 0
     private var aspectRatioMode = 0
+    private var audioEqGains = FloatArray(5) { 0f }
+    private var audioLimiterEnabled = true
 
     private var emuMode = "PS1"
     private var biosPath = ""
@@ -117,12 +121,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
         shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
+        audioEqGains = FloatArray(5) { index -> prefs.getFloat("ps1_audio_eq_$index", 0f).coerceIn(-12f, 12f) }
+        audioLimiterEnabled = prefs.getBoolean("ps1_audio_limiter", true)
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
         setEnhancedResolution(enhancedResolutionEnabled)
         setShaderFlags(shaderFlags)
         setAspectRatioMode(aspectRatioMode)
+        audioEqGains.forEachIndexed { index, gain -> setAudioEqBand(index, gain) }
+        setAudioLimiterEnabled(audioLimiterEnabled)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
@@ -214,6 +222,20 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 enhancedResolutionAvailable = isEnhancedResolutionAvailable(),
                 initialShaderFlags = shaderFlags,
                 initialAspectRatio = aspectRatioMode,
+                initialAudioEqGains = audioEqGains.copyOf(),
+                initialLimiterEnabled = audioLimiterEnabled,
+                onAudioEqChanged = { band, gain ->
+                    audioEqGains[band] = gain
+                    setAudioEqBand(band, gain)
+                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE).edit()
+                        .putFloat("ps1_audio_eq_$band", gain).apply()
+                },
+                onLimiterChanged = { enabled ->
+                    audioLimiterEnabled = enabled
+                    setAudioLimiterEnabled(enabled)
+                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE).edit()
+                        .putBoolean("ps1_audio_limiter", enabled).apply()
+                },
                 onAspectRatioChanged = { mode ->
                     aspectRatioMode = mode.coerceIn(0, 2)
                     getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
