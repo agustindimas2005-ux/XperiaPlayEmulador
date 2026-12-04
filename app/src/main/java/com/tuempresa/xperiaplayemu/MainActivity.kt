@@ -49,7 +49,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setRGB32Output(enabled: Boolean)
     external fun isEnhancedResolutionAvailable(): Boolean
     external fun setEnhancedResolution(enabled: Boolean)
-    external fun setFxaaEnabled(enabled: Boolean)
+    external fun setShaderFlags(flags: Int)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(
         padId: Int,
@@ -71,7 +71,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var analogEnabled = true
     private var rgb32Enabled = false
     private var enhancedResolutionEnabled = false
-    private var fxaaEnabled = false
+    private var shaderFlags = 0
 
     private var emuMode = "PS1"
     private var biosPath = ""
@@ -113,12 +113,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
-        fxaaEnabled = prefs.getBoolean("ps1_fxaa", false)
+        shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
         setEnhancedResolution(enhancedResolutionEnabled)
-        setFxaaEnabled(fxaaEnabled)
+        setShaderFlags(shaderFlags)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
@@ -208,11 +208,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 },
 
                 enhancedResolutionAvailable = isEnhancedResolutionAvailable(),
-                initialFxaaEnabled = fxaaEnabled,
-                onFxaaChanged = {
-                    fxaaEnabled = it
-                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE).edit().putBoolean("ps1_fxaa", it).apply()
-                    setFxaaEnabled(it)
+                initialShaderFlags = shaderFlags,
+                onShaderFlagsChanged = {
+                    shaderFlags = it
+                    setShaderFlags(it)
                 },
                 onEnhancedResolutionChanged = {
                     enhancedResolutionEnabled = it
@@ -280,7 +279,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     txtScale.text =
                         "${it.id.label} | Tamaño: ${60 + p}%"
 
-                    gamepadView.saveLayout()
                     gamepadView.invalidate()
                 }
 
@@ -290,13 +288,18 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
             }
         )
 
-        findViewById<Button>(
-            R.id.btn_reset_layout
-        ).setOnClickListener {
-            gamepadView.resetToDefaultPositions(
-                loadSaved = false
-            )
-            gamepadView.saveLayout()
+        findViewById<Button>(R.id.btn_edit_accept).setOnClickListener {
+            gamepadView.acceptEditMode()
+        }
+        findViewById<Button>(R.id.btn_edit_cancel).setOnClickListener {
+            gamepadView.cancelEditMode()
+        }
+        findViewById<Button>(R.id.btn_edit_reset).setOnClickListener {
+            gamepadView.resetEditModeToDefaults()
+            gamepadView.selectedItem?.let { item ->
+                seekScale.progress = ((item.scale * 100).toInt() - 60).coerceIn(0, 90)
+                txtScale.text = "${item.id.label} | Tamaño: ${(item.scale * 100).toInt()}%"
+            }
         }
     }
 
