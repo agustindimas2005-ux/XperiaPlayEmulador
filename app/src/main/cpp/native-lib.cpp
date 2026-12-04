@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <mutex>
 #include <cstring>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
