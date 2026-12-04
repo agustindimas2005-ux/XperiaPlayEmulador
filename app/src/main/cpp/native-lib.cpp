@@ -511,6 +511,18 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
 
 extern "C"
 JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setAudioEqBand(JNIEnv*, jobject, jint band, jfloat gainDb) {
+    audioSetEqBand(static_cast<int>(band), gainDb);
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setAudioLimiterEnabled(JNIEnv*, jobject, jboolean enabled) {
+    audioSetLimiter(enabled == JNI_TRUE);
+}
+
+extern "C"
+JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setShaderFlags(JNIEnv*, jobject, jint flags) {
     shaderFlags.store(static_cast<unsigned>(flags) & 0x0FFFu, std::memory_order_relaxed);
 }
