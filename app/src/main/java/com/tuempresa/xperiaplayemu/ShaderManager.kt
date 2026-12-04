@@ -16,8 +16,23 @@ object ShaderManager {
     fun ensureFolders(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             !Environment.isExternalStorageManager()) return false
-        return (appRoot.isDirectory || appRoot.mkdirs()) &&
+        val ready = (appRoot.isDirectory || appRoot.mkdirs()) &&
             (shaderFolder.isDirectory || shaderFolder.mkdirs())
+        if (ready) {
+            val guide = File(shaderFolder, "LEEME.txt")
+            if (!guide.exists()) {
+                try {
+                    guide.writeText(
+                        "Shaders compatibles de Xperia Play Emu\\n\\n" +
+                        "Formatos admitidos: .frag, .fs y .fsh escritos para GLSL ES 1.00.\\n" +
+                        "Deben declarar uniform sampler2D uTexture y varying vec2 vTexCoord, " +
+                        "y escribir el color final con gl_FragColor.\\n" +
+                        "No se admiten presets .glslp/.slangp, shaders Slang, SPIR-V ni cadenas multipaso.\\n"
+                    )
+                } catch (_: Exception) { }
+            }
+        }
+        return ready
     }
 
     private fun supportedShaders(): List<File> {
