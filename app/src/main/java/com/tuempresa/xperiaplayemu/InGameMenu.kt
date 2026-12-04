@@ -31,8 +31,8 @@ object InGameMenu {
         onRgb32Changed: (Boolean) -> Unit,
         enhancedResolutionAvailable: Boolean,
         onEnhancedResolutionChanged: (Boolean) -> Unit,
-        initialFxaaEnabled: Boolean,
-        onFxaaChanged: (Boolean) -> Unit,
+        initialShaderFlags: Int,
+        onShaderFlagsChanged: (Int) -> Unit,
         onQuickSave: () -> Unit,
         onQuickLoad: () -> Unit,
         onRestartGame: () -> Unit,
@@ -48,7 +48,7 @@ object InGameMenu {
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
         var rgb32On = prefs.getBoolean("ps1_rgb32", true)
         var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
-        var fxaaOn = initialFxaaEnabled
+        var shaderFlags = initialShaderFlags
 
         val options = arrayOf(
             if (analogOn) {
@@ -83,10 +83,8 @@ object InGameMenu {
                 "✨ Resolución Mejorada 2X: DESACTIVADA"
             },
 
-            if (fxaaOn) "✨ FXAA Suavizado de Bordes: ACTIVADO" else "✨ FXAA Suavizado de Bordes: DESACTIVADO",
-
+            "🎨 Shaders y Filtros Gráficos",
             "📐 Editar Posición y Tamaño de Controles",
-            "🔄 Restablecer Controles por Defecto",
             "💾 Guardar Estado Rápido",
             "📂 Cargar Estado Rápido",
             "🔁 Reiniciar Juego",
@@ -214,28 +212,33 @@ object InGameMenu {
                     }
 
                     5 -> {
-                        fxaaOn = !fxaaOn
-                        prefs.edit().putBoolean("ps1_fxaa", fxaaOn).apply()
-                        onFxaaChanged(fxaaOn)
-                        Toast.makeText(activity, if (fxaaOn) "FXAA ligero activado." else "FXAA desactivado.", Toast.LENGTH_SHORT).show()
+                        val names = arrayOf("FXAA — Suavizado de bordes", "CRT Scanlines — Líneas de pantalla", "CRT RGB Mask — Fósforos RGB", "CRT Curvature — Curvatura de pantalla")
+                        val bits = intArrayOf(1, 2, 4, 8)
+                        val checked = BooleanArray(bits.size) { (shaderFlags and bits[it]) != 0 }
+                        var pendingFlags = shaderFlags
+                        AlertDialog.Builder(activity)
+                            .setTitle("Shaders y Filtros Gráficos")
+                            .setMultiChoiceItems(names, checked) { _, which, isChecked ->
+                                pendingFlags = if (isChecked) pendingFlags or bits[which] else pendingFlags and bits[which].inv()
+                            }
+                            .setPositiveButton("Aplicar") { _, _ ->
+                                shaderFlags = pendingFlags
+                                prefs.edit().putInt("ps1_shader_flags", shaderFlags).putBoolean("ps1_fxaa", (shaderFlags and 1) != 0).apply()
+                                onShaderFlagsChanged(shaderFlags)
+                                Toast.makeText(activity, "Filtros gráficos actualizados.", Toast.LENGTH_SHORT).show()
+                                onHideBars()
+                            }
+                            .setNegativeButton("Cancelar") { _, _ -> onHideBars() }
+                            .show()
                     }
 
-                    6 -> {
-                        gamepadView.startEditMode()
-                    }
+                    6 -> gamepadView.startEditMode()
 
-                    7 -> {
-                        gamepadView.resetToDefaultPositions(
-                            loadSaved = false
-                        )
-                        gamepadView.saveLayout()
-                    }
+                    7 -> onQuickSave()
 
-                    8 -> onQuickSave()
+                    8 -> onQuickLoad()
 
-                    9 -> onQuickLoad()
-
-                    10 -> onRestartGame()
+                    9 -> onRestartGame()
 
                 }
 
