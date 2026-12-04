@@ -84,6 +84,7 @@ static std::atomic<bool> rgb32OutputEnabled(true);
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<unsigned> shaderFlags(0);
+static std::atomic<unsigned> aspectRatioMode(0);
 static bool glesRendererReady = false;
 static std::atomic<bool> varUpdated(true);
 
@@ -274,7 +275,8 @@ static void core_video_refresh(
     if (glesRendererReady) {
         if (gGlesRenderer.render(
                 data, width, height, pitch, pixelFormat,
-                shaderFlags.load(std::memory_order_relaxed))) {
+                shaderFlags.load(std::memory_order_relaxed),
+                aspectRatioMode.load(std::memory_order_relaxed))) {
             return;
         }
 
@@ -509,7 +511,15 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setShaderFlags(JNIEnv*, jobject, jint flags) {
-    shaderFlags.store(static_cast<unsigned>(flags) & 0x0Fu, std::memory_order_relaxed);
+    shaderFlags.store(static_cast<unsigned>(flags) & 0x0FFFu, std::memory_order_relaxed);
+}
+
+// JNI: relación de aspecto: 0=4:3, 1=16:9, 2=ajustar a pantalla completa.
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setAspectRatioMode(JNIEnv*, jobject, jint mode) {
+    aspectRatioMode.store(static_cast<unsigned>(mode < 0 ? 0 : (mode > 2 ? 2 : mode)),
+                          std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------
