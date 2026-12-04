@@ -14,7 +14,6 @@
 #include <mutex>
 #include <cstring>
 #include <cstdlib>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
@@ -82,80 +81,11 @@ static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> activeAnalogMode(true);
 static std::atomic<bool> analogModeApplied(false);
 static std::atomic<bool> rgb32OutputEnabled(true);
-static std::atomic<bool> fxaaEnabled(false);
 static std::atomic<bool> textureFixupEnabled(true);
+static std::atomic<bool> textureFixupAvailable(false);
+static std::atomic<bool> speedHackAvailable(false);
 static std::atomic<bool> neonEnhancementEnabled(false);
-static std::vector<uint32_t> fxaaScratch;
 
-static void applyFxaa(uint32_t* pixels, unsigned width, unsigned height, unsigned stride) {
-    if (!fxaaEnabled.load(std::memory_order_relaxed) || width < 3 || height < 3) return;
-    const size_t count = static_cast<size_t>(width) * height;
-    if (fxaaScratch.size() < count) fxaaScratch.resize(count);
-    for (unsigned y = 0; y < height; ++y)
-        std::memcpy(fxaaScratch.data() + static_cast<size_t>(y) * width,
-                    pixels + static_cast<size_t>(y) * stride, width * sizeof(uint32_t));
-
-    struct Color { float r, g, b; };
-    const auto sample = [&](float fx, float fy) -> Color {
-        fx = std::max(0.0f, std::min(fx, static_cast<float>(width - 1)));
-        fy = std::max(0.0f, std::min(fy, static_cast<float>(height - 1)));
-        const unsigned x0 = static_cast<unsigned>(fx), y0 = static_cast<unsigned>(fy);
-        const unsigned x1 = std::min(x0 + 1, width - 1), y1 = std::min(y0 + 1, height - 1);
-        const float tx = fx - x0, ty = fy - y0;
-        const uint32_t p00 = fxaaScratch[static_cast<size_t>(y0) * width + x0];
-        const uint32_t p10 = fxaaScratch[static_cast<size_t>(y0) * width + x1];
-        const uint32_t p01 = fxaaScratch[static_cast<size_t>(y1) * width + x0];
-        const uint32_t p11 = fxaaScratch[static_cast<size_t>(y1) * width + x1];
-        const auto channel = [&](unsigned shift) {
-            const float top = static_cast<float>((p00 >> shift) & 255u) * (1.0f - tx) +
-                              static_cast<float>((p10 >> shift) & 255u) * tx;
-            const float bottom = static_cast<float>((p01 >> shift) & 255u) * (1.0f - tx) +
-                                 static_cast<float>((p11 >> shift) & 255u) * tx;
-            return top * (1.0f - ty) + bottom * ty;
-        };
-        return {channel(16), channel(8), channel(0)};
-    };
-    const auto luma = [](const Color& c) {
-        return (c.r * 0.299f + c.g * 0.587f + c.b * 0.114f) / 255.0f;
-    };
-    const auto mix = [](const Color& a, const Color& b, float t) -> Color {
-        return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t};
-    };
-
-    for (unsigned y = 1; y + 1 < height; ++y) {
-        for (unsigned x = 1; x + 1 < width; ++x) {
-            const float px = static_cast<float>(x), py = static_cast<float>(y);
-            const Color nw = sample(px - 1.0f, py - 1.0f), ne = sample(px + 1.0f, py - 1.0f);
-            const Color sw = sample(px - 1.0f, py + 1.0f), se = sample(px + 1.0f, py + 1.0f);
-            const Color center = sample(px, py);
-            const float lnw = luma(nw), lne = luma(ne), lsw = luma(sw), lse = luma(se);
-            const float lm = luma(center);
-            const float lmin = std::min(lm, std::min(std::min(lnw, lne), std::min(lsw, lse)));
-            const float lmax = std::max(lm, std::max(std::max(lnw, lne), std::max(lsw, lse)));
-            if (lmax - lmin < std::max(0.0833f, lmax * 0.166f)) continue;
-
-            float dx = -((lnw + lne) - (lsw + lse));
-            float dy =  ((lnw + lsw) - (lne + lse));
-            const float reduce = std::max((lnw + lne + lsw + lse) * 0.03125f, 1.0f / 128.0f);
-            const float reciprocal = 1.0f / (std::min(std::fabs(dx), std::fabs(dy)) + reduce);
-            dx = std::max(-8.0f, std::min(8.0f, dx * reciprocal));
-            dy = std::max(-8.0f, std::min(8.0f, dy * reciprocal));
-
-            const Color a1 = sample(px + dx * (-1.0f / 6.0f), py + dy * (-1.0f / 6.0f));
-            const Color a2 = sample(px + dx * ( 1.0f / 6.0f), py + dy * ( 1.0f / 6.0f));
-            const Color resultA = mix(a1, a2, 0.5f);
-            const Color b1 = sample(px - dx * 0.5f, py - dy * 0.5f);
-            const Color b2 = sample(px + dx * 0.5f, py + dy * 0.5f);
-            const Color resultB = mix(resultA, mix(b1, b2, 0.5f), 0.5f);
-            const float lb = luma(resultB);
-            const Color result = (lb < lmin || lb > lmax) ? resultA : resultB;
-            const unsigned rr = static_cast<unsigned>(std::max(0.0f, std::min(255.0f, result.r)));
-            const unsigned rg = static_cast<unsigned>(std::max(0.0f, std::min(255.0f, result.g)));
-            const unsigned rb = static_cast<unsigned>(std::max(0.0f, std::min(255.0f, result.b)));
-            pixels[static_cast<size_t>(y) * stride + x] = 0xff000000u | (rr << 16) | (rg << 8) | rb;
-        }
-    }
-}
 static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<bool> varUpdated(true);
 
@@ -251,15 +181,17 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
 
-        // Texture Fixup oficial de PCSX-ReARMed para Enhanced Resolution.
-        // Solo tiene efecto si la versión del core descargada incluye esta opción.
-        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj_v2") == 0 ||
-            strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj") == 0) {
+        // Responder solo a opciones que el propio core haya registrado.
+        // No inventar variables: un core sin Texture Fixup no puede corregir X2.
+        if ((strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj_v2") == 0 ||
+             strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj") == 0) &&
+            textureFixupAvailable.load(std::memory_order_acquire)) {
             var->value = textureFixupEnabled.load(std::memory_order_relaxed) ? "enabled" : "disabled";
             return true;
         }
-        // Desactivar explícitamente el Speed Hack: puede causar defectos gráficos.
-        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_no_main") == 0) {
+        // El Speed Hack gráfico se mantiene desactivado si el core lo ofrece.
+        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_no_main") == 0 &&
+            speedHackAvailable.load(std::memory_order_acquire)) {
             var->value = "disabled";
             return true;
         }
@@ -298,17 +230,22 @@ static bool core_environment(unsigned cmd, void *data) {
     if (baseCmd == 16 && data) {
         auto* variables = static_cast<retro_variable*>(data);
         bool foundEnhancedResolution = false;
+        bool foundTextureFixup = false;
+        bool foundSpeedHack = false;
         // Lista terminada en key == nullptr según la API Libretro.
         for (size_t i = 0; i < 512 && variables[i].key; ++i) {
-            if (strcmp(
-                    variables[i].key,
-                    "pcsx_rearmed_neon_enhancement_enable"
-                ) == 0) {
+            const char* key = variables[i].key;
+            if (strcmp(key, "pcsx_rearmed_neon_enhancement_enable") == 0)
                 foundEnhancedResolution = true;
-                break;
-            }
+            else if (strcmp(key, "pcsx_rearmed_neon_enhancement_tex_adj_v2") == 0 ||
+                     strcmp(key, "pcsx_rearmed_neon_enhancement_tex_adj") == 0)
+                foundTextureFixup = true;
+            else if (strcmp(key, "pcsx_rearmed_neon_enhancement_no_main") == 0)
+                foundSpeedHack = true;
         }
-        neonEnhancementAvailable.store(foundEnhancedResolution);
+        neonEnhancementAvailable.store(foundEnhancedResolution, std::memory_order_release);
+        textureFixupAvailable.store(foundTextureFixup, std::memory_order_release);
+        speedHackAvailable.store(foundSpeedHack, std::memory_order_release);
         return true;
     }
 
@@ -458,9 +395,6 @@ static void core_video_refresh(
             }
         }
 
-        if (fxaaEnabled.load(std::memory_order_relaxed)) {
-            applyFxaa(dst, copyW, copyH, buffer.stride);
-        }
         ANativeWindow_unlockAndPost(emulatorWindow);
     }
 }
@@ -562,7 +496,7 @@ JNIEXPORT jboolean JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_isEnhancedResolutionAvailable(
     JNIEnv*, jobject
 ) {
-    return neonEnhancementAvailable.load() ? JNI_TRUE : JNI_FALSE;
+    return (neonEnhancementAvailable.load() && textureFixupAvailable.load()) ? JNI_TRUE : JNI_FALSE;
 }
 
 extern "C"
@@ -574,18 +508,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
     // soporta NEON, leerá el valor durante retro_load_game().
     neonEnhancementEnabled.store(enabled == JNI_TRUE);
     varUpdated.store(true);
-}
-
-// ---------------------------------------------------------
-// JNI: FXAA SOFTWARE
-// ---------------------------------------------------------
-
-extern "C"
-JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setFxaaEnabled(
-    JNIEnv*, jobject, jboolean enabled
-) {
-    fxaaEnabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------
@@ -678,6 +600,8 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
     audioResetQueue();
     neonEnhancementAvailable.store(false);
+    textureFixupAvailable.store(false);
+    speedHackAvailable.store(false);
     analogModeApplied.store(false, std::memory_order_release);
     isRunning = true;
 
