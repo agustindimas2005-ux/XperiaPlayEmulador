@@ -83,7 +83,7 @@ static std::atomic<bool> analogModeApplied(false);
 static std::atomic<bool> rgb32OutputEnabled(true);
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
-static std::atomic<bool> fxaaEnabled(false);
+static std::atomic<unsigned> shaderFlags(0);
 static bool glesRendererReady = false;
 static std::atomic<bool> varUpdated(true);
 
@@ -274,7 +274,7 @@ static void core_video_refresh(
     if (glesRendererReady) {
         if (gGlesRenderer.render(
                 data, width, height, pitch, pixelFormat,
-                fxaaEnabled.load(std::memory_order_relaxed))) {
+                shaderFlags.load(std::memory_order_relaxed))) {
             return;
         }
 
@@ -508,8 +508,8 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setFxaaEnabled(JNIEnv*, jobject, jboolean enabled) {
-    fxaaEnabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
+Java_com_tuempresa_xperiaplayemu_MainActivity_setShaderFlags(JNIEnv*, jobject, jint flags) {
+    shaderFlags.store(static_cast<unsigned>(flags) & 0x0Fu, std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------
