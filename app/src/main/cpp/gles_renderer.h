@@ -11,7 +11,7 @@ class GlesRenderer {
 public:
     bool init(ANativeWindow* window);
     bool render(const void* data, unsigned width, unsigned height, size_t pitch,
-                unsigned pixelFormat, bool fxaaEnabled);
+                unsigned pixelFormat, unsigned shaderFlags);
     void shutdown();
 
 private:
@@ -23,7 +23,7 @@ private:
     GLint positionLoc_ = -1;
     GLint texCoordLoc_ = -1;
     GLint samplerLoc_ = -1;
-    GLint fxaaLoc_ = -1;
+    GLint shaderFlagsLoc_ = -1;
     GLint inverseSizeLoc_ = -1;
     bool bgraUploadSupported_ = false;
     unsigned textureWidth_ = 0;
