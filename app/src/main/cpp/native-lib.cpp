@@ -94,6 +94,23 @@ static std::string gSaveDir = "/data/local/tmp";
 static std::string lastStatusMsg = "Iniciando...";
 
 static void (*fnSetDevice)(unsigned, unsigned) = nullptr;
+
+// PCSX-ReARMed no usa RETRO_DEVICE_ANALOG (5) directamente para seleccionar
+// el mando: espera el subtipo PSE DualShock = RETRO_DEVICE_SUBCLASS(5, 1) = 517.
+// Enviar 5 seleccionaba un tipo desconocido y el core podía dejar el puerto sin mando.
+static constexpr unsigned RETRO_DEVICE_JOYPAD = 1;
+static constexpr unsigned RETRO_DEVICE_PSE_DUALSHOCK = 517;
+
+static void applyControllerDevice() {
+    if (!fnSetDevice) return;
+    fnSetDevice(
+        0,
+        analogModeEnabled.load(std::memory_order_relaxed)
+            ? RETRO_DEVICE_PSE_DUALSHOCK
+            : RETRO_DEVICE_JOYPAD
+    );
+}
+
 static std::atomic<int> pendingStateCommand{0};
 static std::mutex statePathMutex;
 static std::string pendingStatePath;
@@ -424,12 +441,9 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAnalogMode(
     analogModeEnabled = (enabled == JNI_TRUE);
     varUpdated = true;
 
-    if (fnSetDevice) {
-        fnSetDevice(
-            0,
-            enabled ? 5 : 1
-        );
-    }
+    // Si el core ya está cargado, aplicar inmediatamente. Si aún está
+    // iniciándose, startEmulatorCore lo aplicará después de retro_load_game().
+    applyControllerDevice();
 }
 
 
@@ -658,12 +672,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     // Inicializar core.
     retro_init();
 
-    if (fnSetDevice) {
-        fnSetDevice(
-            0,
-            analogModeEnabled ? 5 : 1
-        );
-    }
+    applyControllerDevice();
 
     struct retro_game_info gameInfo = {
         rom,
@@ -676,6 +685,11 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         retro_load_game &&
         retro_load_game(&gameInfo)
     ) {
+
+        // retro_load_game() puede reinicializar el dispositivo de entrada.
+        // Volver a fijarlo después de cargar el juego para que el DualShock
+        // quede realmente seleccionado y no solo marcado como activo en la UI.
+        applyControllerDevice();
 
         lastStatusMsg = "OK: Juego ejecutándose";
 
@@ -743,6 +757,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
                 if (retro_unload_game && retro_load_game) {
                     retro_unload_game();
                     if (retro_load_game(&gameInfo)) {
+                        applyControllerDevice();
                         lastStatusMsg = "Juego reiniciado y opciones recargadas";
                     } else {
                         lastStatusMsg = "No se pudo volver a cargar el juego";
