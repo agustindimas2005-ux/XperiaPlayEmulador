@@ -11,6 +11,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.SeekBar
 import android.widget.CheckBox
+import android.widget.Button
 import android.widget.ScrollView
 
 object InGameMenu {
@@ -306,6 +307,22 @@ object InGameMenu {
                             root.addView(bar)
                             bars.add(bar)
                         }
+
+                        // Restablece la interfaz a los valores de fábrica sin cerrar
+                        // el diálogo; los cambios se guardan al pulsar "Aplicar".
+                        root.addView(Button(activity).apply {
+                            text = "Restablecer valores predeterminados"
+                            setOnClickListener {
+                                bars.forEach { it.progress = 12 }
+                                limiter.isChecked = true
+                                Toast.makeText(
+                                    activity,
+                                    "Valores predeterminados restaurados. Pulsa Aplicar para guardarlos.",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        })
+
                         AlertDialog.Builder(activity)
                             .setTitle("Audio y ecualización")
                             .setView(scroll)
