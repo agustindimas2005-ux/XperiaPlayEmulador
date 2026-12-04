@@ -172,6 +172,14 @@ bool GlesRenderer::init(ANativeWindow* window) {
         return false;
     }
 
+    // Asegurar que el formato de buffers de la Surface coincide con el EGLConfig.
+    EGLint nativeVisualId = 0;
+    if (eglGetConfigAttrib(display_, config, EGL_NATIVE_VISUAL_ID, &nativeVisualId) != EGL_TRUE ||
+        ANativeWindow_setBuffersGeometry(window, 0, 0, nativeVisualId) != 0) {
+        shutdown();
+        return false;
+    }
+
     const EGLint contextAttrs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
     context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, contextAttrs);
     if (context_ == EGL_NO_CONTEXT) {
