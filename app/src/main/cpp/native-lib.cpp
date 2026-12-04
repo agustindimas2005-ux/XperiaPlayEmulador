@@ -272,13 +272,19 @@ static void core_video_refresh(
 
     // Presentación GPU. FXAA se ejecuta en OpenGL ES, nunca en el bucle CPU.
     if (glesRendererReady) {
-        if (!gGlesRenderer.render(
+        if (gGlesRenderer.render(
                 data, width, height, pitch, pixelFormat,
                 fxaaEnabled.load(std::memory_order_relaxed))) {
-            __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
-                                "Fallo al presentar fotograma mediante OpenGL ES");
+            return;
         }
-        return;
+
+        // Si EGL pierde la Surface o falla el swap, liberar el contexto y
+        // volver a la presentación nativa para no dejar la pantalla congelada.
+        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
+                            "OpenGL ES falló; se activa la salida nativa de respaldo");
+        gGlesRenderer.shutdown();
+        glesRendererReady = false;
+        fxaaEnabled.store(false, std::memory_order_relaxed);
     }
 
     if (width != lastW || height != lastH) {
