@@ -99,7 +99,7 @@ object ShaderManager {
 
         val folder = getDocumentShaderFolder(activity) ?: return emptyList()
         return folder.listFiles()
-            .filter { it.isFile && it.name?.substringAfterLast('.', "")?.lowercase() in setOf("frag", "fs", "fsh") }
+            .filter { it.isFile && (it.name?.substringAfterLast('.', "")?.lowercase() ?: "") in setOf("frag", "fs", "fsh") }
             .mapNotNull { doc ->
                 val source = try {
                     activity.contentResolver.openInputStream(doc.uri)?.bufferedReader()?.use { it.readText() }
