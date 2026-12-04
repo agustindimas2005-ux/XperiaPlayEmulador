@@ -1,3 +1,4 @@
+
 package com.tuempresa.xperiaplayemu
 
 import android.app.Activity
@@ -26,17 +27,44 @@ object InGameMenu {
         gamepadView: GamepadOverlayView,
         onAnalogChanged: (Boolean) -> Unit,
         onVibrateChanged: (Boolean) -> Unit,
+        onRgb32Changed: (Boolean) -> Unit,
         onHideBars: () -> Unit
     ) {
-        val prefs = activity.getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+        val prefs = activity.getSharedPreferences(
+            "XperiaEmuPrefs",
+            Context.MODE_PRIVATE
+        )
+
         var analogOn = prefs.getBoolean("ps1_analog", true)
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
+        var rgb32On = prefs.getBoolean("ps1_rgb32", false)
 
         val options = arrayOf(
-            if (analogOn) "🎮 Modo DualShock Analógico: ENCENDIDO" else "🎮 Modo DualShock Analógico: APAGADO",
-            if (vibOn) "📳 Vibración de Botones: ENCENDIDO" else "📳 Vibración de Botones: APAGADO",
-            if (notchOn) "📱 Pantalla Completa (Cubrir Cámara/Notch): SÍ" else "📱 Pantalla Completa (Cubrir Cámara/Notch): NO",
+            if (analogOn) {
+                "🎮 Modo DualShock Analógico: ENCENDIDO"
+            } else {
+                "🎮 Modo DualShock Analógico: APAGADO"
+            },
+
+            if (vibOn) {
+                "📳 Vibración de Botones: ENCENDIDO"
+            } else {
+                "📳 Vibración de Botones: APAGADO"
+            },
+
+            if (notchOn) {
+                "📱 Pantalla Completa (Cubrir Cámara/Notch): SÍ"
+            } else {
+                "📱 Pantalla Completa (Cubrir Cámara/Notch): NO"
+            },
+
+            if (rgb32On) {
+                "🎨 RGB32 Output (PS1): ENCENDIDO"
+            } else {
+                "🎨 RGB32 Output (PS1): APAGADO"
+            },
+
             "📐 Editar Posición y Tamaño de Controles",
             "🔄 Restablecer Controles por Defecto"
         )
@@ -44,32 +72,118 @@ object InGameMenu {
         val dialog = AlertDialog.Builder(activity)
             .setTitle("Ajustes del Emulador")
             .setItems(options) { _, which ->
+
                 when (which) {
                     0 -> {
                         analogOn = !analogOn
-                        prefs.edit().putBoolean("ps1_analog", analogOn).apply()
+                        prefs.edit()
+                            .putBoolean("ps1_analog", analogOn)
+                            .apply()
+
                         onAnalogChanged(analogOn)
-                        Toast.makeText(activity, if (analogOn) "Joysticks DualShock Encendidos" else "Joysticks Apagados", Toast.LENGTH_SHORT).show()
+
+                        Toast.makeText(
+                            activity,
+                            if (analogOn) {
+                                "Joysticks DualShock Encendidos"
+                            } else {
+                                "Joysticks Apagados"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
+
                     1 -> {
                         vibOn = !vibOn
-                        prefs.edit().putBoolean("vibrate", vibOn).apply()
+                        prefs.edit()
+                            .putBoolean("vibrate", vibOn)
+                            .apply()
+
                         onVibrateChanged(vibOn)
-                        Toast.makeText(activity, if (vibOn) "Vibración Activada" else "Vibración Desactivada", Toast.LENGTH_SHORT).show()
+
+                        Toast.makeText(
+                            activity,
+                            if (vibOn) {
+                                "Vibración Activada"
+                            } else {
+                                "Vibración Desactivada"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
+
                     2 -> {
                         notchOn = !notchOn
-                        prefs.edit().putBoolean("fullscreen_notch", notchOn).apply()
+                        prefs.edit()
+                            .putBoolean("fullscreen_notch", notchOn)
+                            .apply()
+
                         applyNotchMode(activity, notchOn)
-                        Toast.makeText(activity, if (notchOn) "Pantalla extendida sobre cámara" else "Respetando borde de cámara", Toast.LENGTH_SHORT).show()
+
+                        Toast.makeText(
+                            activity,
+                            if (notchOn) {
+                                "Pantalla extendida sobre cámara"
+                            } else {
+                                "Respetando borde de cámara"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
-                    3 -> gamepadView.startEditMode()
-                    4 -> { gamepadView.resetToDefaultPositions(loadSaved = false); gamepadView.saveLayout() }
+
+                    3 -> {
+                        rgb32On = !rgb32On
+
+                        prefs.edit()
+                            .putBoolean("ps1_rgb32", rgb32On)
+                            .apply()
+
+                        onRgb32Changed(rgb32On)
+
+                        // Mostrar el aviso después de cerrar el menú principal.
+                        activity.window.decorView.post {
+                            if (!activity.isFinishing) {
+                                AlertDialog.Builder(activity)
+                                    .setTitle("RGB32 Output")
+                                    .setMessage(
+                                        if (rgb32On) {
+                                            "RGB32 ha quedado ACTIVADO.\n\n" +
+                                            "Para aplicar el cambio, cierra este juego " +
+                                            "y vuelve a iniciarlo.\n\n" +
+                                            "La configuración se ha guardado."
+                                        } else {
+                                            "RGB32 ha quedado DESACTIVADO.\n\n" +
+                                            "Para aplicar el cambio, cierra este juego " +
+                                            "y vuelve a iniciarlo.\n\n" +
+                                            "La configuración se ha guardado."
+                                        }
+                                    )
+                                    .setPositiveButton("Entendido", null)
+                                    .show()
+                            }
+                        }
+                    }
+
+                    4 -> {
+                        gamepadView.startEditMode()
+                    }
+
+                    5 -> {
+                        gamepadView.resetToDefaultPositions(
+                            loadSaved = false
+                        )
+                        gamepadView.saveLayout()
+                    }
                 }
+
                 onHideBars()
             }
-            .setNegativeButton("Volver al Juego") { _, _ -> onHideBars() }
-            .setOnDismissListener { onHideBars() }
+            .setNegativeButton("Volver al Juego") { _, _ ->
+                onHideBars()
+            }
+            .setOnDismissListener {
+                onHideBars()
+            }
             .create()
 
         dialog.show()
