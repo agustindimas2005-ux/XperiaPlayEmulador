@@ -33,8 +33,8 @@ android {
     buildTypes {
         debug {
             // Instalar la v3 junto a las versiones anteriores sin reemplazarlas.
-            applicationIdSuffix = ".audio3.enhanced"
-            versionNameSuffix = "-audio3-enhanced"
+            applicationIdSuffix = ".audio3.shadergl"
+            versionNameSuffix = "-audio3-shadergl"
         }
         release {
             isMinifyEnabled = false
