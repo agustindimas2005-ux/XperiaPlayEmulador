@@ -39,7 +39,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         surface: Surface,
         romPath: String,
         coreLibPath: String,
-        saveDir: String
+        saveDir: String,
+        autoStatePath: String
     )
 
     external fun getCoreStatus(): String
@@ -48,7 +49,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setRGB32Output(enabled: Boolean)
     external fun isEnhancedResolutionAvailable(): Boolean
     external fun setEnhancedResolution(enabled: Boolean)
-    external fun setExternalShader(path: String?)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(
         padId: Int,
@@ -57,7 +57,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         isTouching: Boolean
     )
     external fun sendScreenTouch(x: Float, y: Float, action: Int)
-    external fun stopEmulatorCore()
+    external fun stopEmulatorCore(autoStatePath: String)
     external fun requestStateOperation(path: String, operation: Int): Boolean
     external fun requestGameReset(): Boolean
 
@@ -70,7 +70,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var analogEnabled = true
     private var rgb32Enabled = false
     private var enhancedResolutionEnabled = false
-    private var selectedShaderPath: String? = null
 
     private var emuMode = "PS1"
     private var biosPath = ""
@@ -102,9 +101,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 .apply()
         }
         analogEnabled = prefs.getBoolean("ps1_analog", false)
-        rgb32Enabled = prefs.getBoolean("ps1_rgb32", false)
+        // Migración única: RGB32 queda activado por defecto en instalaciones existentes.
+        // Después se respeta cualquier cambio manual del usuario.
+        if (!prefs.getBoolean("ps1_rgb32_default_on_v1", false)) {
+            prefs.edit()
+                .putBoolean("ps1_rgb32", true)
+                .putBoolean("ps1_rgb32_default_on_v1", true)
+                .apply()
+        }
+        rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
-        selectedShaderPath = prefs.getString("ps1_shader_path", null)
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
@@ -210,15 +216,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 onQuickSave = { requestQuickState(1) },
                 onQuickLoad = { requestQuickState(2) },
                 onRestartGame = { confirmRestartGame() },
-                currentShaderPath = null,
-                onShaderSelected = { _ ->
-                    Toast.makeText(
-                        this,
-                        "Los shaders externos están temporalmente desactivados mientras se restaura el renderizado original. No se aplicó ningún shader.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                },
-
                 onHideBars = {
                     hideSystemBars()
                 }
@@ -301,6 +298,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
             .ifBlank { "current_game" }
         val uniqueName = Integer.toHexString(gamePath.hashCode())
         return File(folder, "${baseName}_${uniqueName}.state")
+    }
+
+    private fun autoStateFile(): File {
+        val folder = File(filesDir, "auto_states")
+        if (!folder.exists()) folder.mkdirs()
+        val baseName = File(gamePath).name
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "current_game" }
+        val uniqueName = Integer.toHexString(gamePath.hashCode())
+        return File(folder, "${baseName}_${uniqueName}.auto.state")
     }
 
     private fun requestQuickState(operation: Int) {
@@ -478,11 +485,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
                 uiHandler.postDelayed(r, 100)
 
+                val autoState = autoStateFile()
                 startEmulatorCore(
                     holder.surface,
                     gamePath,
                     core,
-                    filesDir.absolutePath
+                    filesDir.absolutePath,
+                    autoState.absolutePath
                 )
             },
             "EmuCoreThread",
@@ -502,7 +511,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         if (emuMode == "XPERIA_OS") {
             xperiaEngine?.stop()
         } else {
-            stopEmulatorCore()
+            stopEmulatorCore(autoStateFile().absolutePath)
         }
     }
 }
