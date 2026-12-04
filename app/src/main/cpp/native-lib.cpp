@@ -76,6 +76,8 @@ static std::mutex windowMutex;
 static std::atomic<bool> isRunning(false);
 static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> rgb32OutputEnabled(false);
+static std::atomic<bool> neonEnhancementEnabled(false);
+static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<bool> varUpdated(true);
 
 static int16_t joypadState[16] = {0};
@@ -162,12 +164,38 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
 
+        // Resolución mejorada NEON 2X: solo disponible si el core
+        // registró esta opción (GPU NEON presente en la compilación).
+        if (
+            strcmp(
+                var->key,
+                "pcsx_rearmed_neon_enhancement_enable"
+            ) == 0 && neonEnhancementAvailable.load()
+        ) {
+            var->value =
+                neonEnhancementEnabled ? "enabled" : "disabled";
+            return true;
+        }
+
         var->value = nullptr;
         return false;
     }
 
     // RETRO_ENVIRONMENT_SET_VARIABLES
-    if (baseCmd == 16) {
+    if (baseCmd == 16 && data) {
+        auto* variables = static_cast<retro_variable*>(data);
+        bool foundEnhancedResolution = false;
+        // Lista terminada en key == nullptr según la API Libretro.
+        for (size_t i = 0; i < 512 && variables[i].key; ++i) {
+            if (strcmp(
+                    variables[i].key,
+                    "pcsx_rearmed_neon_enhancement_enable"
+                ) == 0) {
+                foundEnhancedResolution = true;
+                break;
+            }
+        }
+        neonEnhancementAvailable.store(foundEnhancedResolution);
         return true;
     }
 
@@ -406,6 +434,28 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAnalogMode(
 
 
 // ---------------------------------------------------------
+// JNI: RESOLUCIÓN MEJORADA NEON 2X
+// ---------------------------------------------------------
+
+extern "C"
+JNIEXPORT jboolean JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_isEnhancedResolutionAvailable(
+    JNIEnv*, jobject
+) {
+    return neonEnhancementAvailable.load() ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
+    JNIEnv*, jobject, jboolean enabled
+) {
+    if (!neonEnhancementAvailable.load()) return;
+    neonEnhancementEnabled.store(enabled == JNI_TRUE);
+    varUpdated.store(true);
+}
+
+// ---------------------------------------------------------
 // JNI: RGB32 OUTPUT
 // ---------------------------------------------------------
 
@@ -489,6 +539,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     }
 
     audioResetQueue();
+    neonEnhancementAvailable.store(false);
     isRunning = true;
 
     if (!initOpenSL()) {
