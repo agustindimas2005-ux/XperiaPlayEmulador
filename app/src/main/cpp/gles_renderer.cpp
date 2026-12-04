@@ -284,12 +284,14 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
         return false;
 
     const GLenum uploadFormat = directBgra ? GL_BGRA_EXT : GL_RGBA;
+    const GLenum internalFormat = directBgra ? GL_BGRA_EXT : GL_RGBA;
     const void* uploadData = directBgra ? data : static_cast<const void*>(rgba_.data());
 
     glBindTexture(GL_TEXTURE_2D, texture_);
     if (textureWidth_ != width || textureHeight_ != height) {
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(width),
-                     static_cast<GLsizei>(height), 0, uploadFormat, GL_UNSIGNED_BYTE, uploadData);
+        glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internalFormat),
+                     static_cast<GLsizei>(width), static_cast<GLsizei>(height),
+                     0, uploadFormat, GL_UNSIGNED_BYTE, uploadData);
         textureWidth_ = width;
         textureHeight_ = height;
     } else {
