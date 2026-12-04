@@ -67,7 +67,7 @@ static inline size_t audioPushSamples(const int16_t* data, size_t frames) {
 
     if (frames > (AUDIO_RING_CAPACITY / 2)) {
         audioDroppedFrames.fetch_add(
-            static_cast<uint32_t>(std::min<size_t>(frames, UINT32_MAX)),
+            static_cast<uint32_t>(std::min<size_t>(frames, 0xFFFFFFFFu)),
             std::memory_order_relaxed);
         return 0;
     }
@@ -81,7 +81,7 @@ static inline size_t audioPushSamples(const int16_t* data, size_t frames) {
 
     if (requiredSamples > freeSamples) {
         audioDroppedFrames.fetch_add(
-            static_cast<uint32_t>(std::min<size_t>(frames, UINT32_MAX)),
+            static_cast<uint32_t>(std::min<size_t>(frames, 0xFFFFFFFFu)),
             std::memory_order_relaxed);
         return 0;
     }
