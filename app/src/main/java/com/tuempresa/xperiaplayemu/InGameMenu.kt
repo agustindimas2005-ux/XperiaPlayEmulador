@@ -25,7 +25,8 @@ object InGameMenu {
     fun show(
         activity: Activity,
         gamepadView: GamepadOverlayView,
-        onAnalogChanged: (Boolean) -> Unit,
+        initialAnalogMode: Boolean,
+        onAnalogChanged: (Boolean) -> Boolean,
         onVibrateChanged: (Boolean) -> Unit,
         onRgb32Changed: (Boolean) -> Unit,
         enhancedResolutionAvailable: Boolean,
@@ -40,7 +41,7 @@ object InGameMenu {
             Context.MODE_PRIVATE
         )
 
-        var analogOn = prefs.getBoolean("ps1_analog", true)
+        var analogOn = initialAnalogMode
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
         var rgb32On = prefs.getBoolean("ps1_rgb32", false)
@@ -92,12 +93,13 @@ object InGameMenu {
 
                 when (which) {
                     0 -> {
-                        analogOn = !analogOn
+                        // Reflejar el modo que el core confirmó como aplicado,
+                        // no solo el valor que se acaba de guardar en preferencias.
+                        val requestedAnalogMode = !analogOn
+                        analogOn = onAnalogChanged(requestedAnalogMode)
                         prefs.edit()
                             .putBoolean("ps1_analog", analogOn)
                             .apply()
-
-                        onAnalogChanged(analogOn)
 
                         Toast.makeText(
                             activity,
