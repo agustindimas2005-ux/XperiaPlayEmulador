@@ -554,6 +554,10 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         (bool (*)(const struct retro_game_info*))
         dlsym(handle, "retro_load_game");
 
+    auto retro_unload_game =
+        (void (*)(void))
+        dlsym(handle, "retro_unload_game");
+
     auto retro_run =
         (void (*)(void))
         dlsym(handle, "retro_run");
@@ -682,10 +686,22 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
                     } else lastStatusMsg = "No existe un guardado rápido compatible";
                 }
             } else if (command == 3) {
-                if (retro_reset) {
+                // Recargar el título permite volver a consultar opciones del core
+                // (por ejemplo RGB32) sin salir de la actividad Android.
+                if (retro_unload_game && retro_load_game) {
+                    retro_unload_game();
+                    if (retro_load_game(&gameInfo)) {
+                        lastStatusMsg = "Juego reiniciado y opciones recargadas";
+                    } else {
+                        lastStatusMsg = "No se pudo volver a cargar el juego";
+                        isRunning = false;
+                    }
+                } else if (retro_reset) {
                     retro_reset();
                     lastStatusMsg = "Juego reiniciado";
-                } else lastStatusMsg = "Este core no admite reinicio por software";
+                } else {
+                    lastStatusMsg = "Este core no admite reinicio";
+                }
             }
 
             nextFrameTime += frameDuration;
