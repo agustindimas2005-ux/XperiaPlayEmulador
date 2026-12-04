@@ -79,7 +79,7 @@ static std::atomic<bool> isRunning(false);
 static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> activeAnalogMode(true);
 static std::atomic<bool> analogModeApplied(false);
-static std::atomic<bool> rgb32OutputEnabled(false);
+static std::atomic<bool> rgb32OutputEnabled(true);
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<bool> varUpdated(true);
@@ -462,12 +462,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_getAnalogMode(
 
 
 
-extern "C"
-JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setExternalShader(JNIEnv*, jobject, jstring) {
-    // Desactivado en esta compilación de recuperación.
-}
-
 // ---------------------------------------------------------
 // JNI: RESOLUCIÓN MEJORADA NEON 2X
 // ---------------------------------------------------------
@@ -548,7 +542,8 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     jobject surface,
     jstring romPath,
     jstring coreLibPath,
-    jstring saveDir
+    jstring saveDir,
+    jstring autoStatePath
 ) {
 
     setpriority(PRIO_PROCESS, 0, -16);
@@ -561,6 +556,10 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
     const char* sDir =
         env->GetStringUTFChars(saveDir, nullptr);
+
+    const char* autoState =
+        env->GetStringUTFChars(autoStatePath, nullptr);
+    const std::string autoStateFile = autoState ? autoState : "";
 
     gSaveDir = sDir;
 
@@ -587,6 +586,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
         env->ReleaseStringUTFChars(saveDir, sDir);
+        if (autoState) env->ReleaseStringUTFChars(autoStatePath, autoState);
         return;
     }
 
@@ -606,6 +606,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
         env->ReleaseStringUTFChars(saveDir, sDir);
+        if (autoState) env->ReleaseStringUTFChars(autoStatePath, autoState);
 
         return;
     }
@@ -717,7 +718,26 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         // quede realmente seleccionado y no solo marcado como activo en la UI.
         applyControllerDevice();
 
-        lastStatusMsg = "OK: Juego ejecutándose";
+        // Restaurar el guardado automático antes del primer fotograma visible.
+        if (!autoStateFile.empty() && retro_serialize_size && retro_unserialize) {
+            std::ifstream autoIn(autoStateFile, std::ios::binary | std::ios::ate);
+            const size_t autoSize = retro_serialize_size();
+            if (autoIn && autoSize > 0 &&
+                static_cast<std::streamoff>(autoIn.tellg()) == static_cast<std::streamoff>(autoSize)) {
+                std::vector<uint8_t> autoStateData(autoSize);
+                autoIn.seekg(0, std::ios::beg);
+                autoIn.read(reinterpret_cast<char*>(autoStateData.data()), static_cast<std::streamsize>(autoStateData.size()));
+                if (autoIn && retro_unserialize(autoStateData.data(), autoStateData.size())) {
+                    lastStatusMsg = "OK: Juego ejecutándose (guardado automático restaurado)";
+                } else {
+                    lastStatusMsg = "OK: Juego ejecutándose";
+                }
+            } else {
+                lastStatusMsg = "OK: Juego ejecutándose";
+            }
+        } else {
+            lastStatusMsg = "OK: Juego ejecutándose";
+        }
 
         // Usar el reloj real que anuncia el core: PCSX-ReARMed informa
         // 60 Hz para NTSC y 50 Hz para PAL. No forzar 60 Hz a todos los juegos.
@@ -743,14 +763,14 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
             }
 
             const int command = pendingStateCommand.exchange(0, std::memory_order_acq_rel);
-            if (command == 1 || command == 2) {
+            if (command == 1 || command == 2 || command == 4) {
                 std::string path;
                 {
                     std::lock_guard<std::mutex> lock(statePathMutex);
                     path = pendingStatePath;
                 }
                 const size_t stateSize = retro_serialize_size ? retro_serialize_size() : 0;
-                if (command == 1) {
+                if (command == 1 || command == 4) {
                     if (stateSize && retro_serialize && !path.empty()) {
                         std::vector<uint8_t> state(stateSize);
                         if (retro_serialize(state.data(), state.size())) {
@@ -768,6 +788,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
                             } else lastStatusMsg = "No se pudo crear el archivo de guardado";
                         } else lastStatusMsg = "El core no pudo guardar el estado";
                     } else lastStatusMsg = "Este core no ofrece guardado rápido";
+                    if (command == 4) isRunning = false;
                 } else {
                     std::ifstream in(path, std::ios::binary | std::ios::ate);
                     if (stateSize && retro_unserialize && in &&
@@ -834,6 +855,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     env->ReleaseStringUTFChars(romPath, rom);
     env->ReleaseStringUTFChars(coreLibPath, corePath);
     env->ReleaseStringUTFChars(saveDir, sDir);
+    if (autoState) env->ReleaseStringUTFChars(autoStatePath, autoState);
 }
 
 
@@ -895,9 +917,22 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_sendScreenTouch(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_stopEmulatorCore(
-    JNIEnv*,
-    jobject
+    JNIEnv* env,
+    jobject,
+    jstring autoStatePath
 ) {
-
-    isRunning = false;
+    if (!isRunning || !autoStatePath) return;
+    const char* path = env->GetStringUTFChars(autoStatePath, nullptr);
+    if (!path) {
+        isRunning = false;
+        return;
+    }
+    {
+        std::lock_guard<std::mutex> lock(statePathMutex);
+        pendingStatePath = path;
+    }
+    env->ReleaseStringUTFChars(autoStatePath, path);
+    // El hilo del core serializa el estado entre fotogramas y se detiene
+    // solo después de terminar de escribir el archivo temporal y renombrarlo.
+    pendingStateCommand.store(4, std::memory_order_release);
 }
