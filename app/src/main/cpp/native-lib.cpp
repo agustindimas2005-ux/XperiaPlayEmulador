@@ -29,6 +29,24 @@ struct retro_variable {
     const char *value;
 };
 
+struct retro_game_geometry {
+    unsigned base_width;
+    unsigned base_height;
+    unsigned max_width;
+    unsigned max_height;
+    float aspect_ratio;
+};
+
+struct retro_system_timing {
+    double fps;
+    double sample_rate;
+};
+
+struct retro_system_av_info {
+    retro_game_geometry geometry;
+    retro_system_timing timing;
+};
+
 typedef bool (*retro_environment_t)(unsigned cmd, void *data);
 typedef void (*retro_video_refresh_t)(
     const void *data,
@@ -460,6 +478,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     if (!handle) {
 
         lastStatusMsg = "Error motor";
+        isRunning = false;
 
         shutdownOpenSL();
 
@@ -508,10 +527,33 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         (void (*)(void))
         dlsym(handle, "retro_run");
 
+    auto retro_get_system_av_info =
+        (void (*)(retro_system_av_info*))
+        dlsym(handle, "retro_get_system_av_info");
+
     fnSetDevice =
         (void (*)(unsigned, unsigned))
         dlsym(handle, "retro_set_controller_port_device");
 
+    // Verificar los símbolos obligatorios antes de invocar el core.
+    if (!retro_init ||
+        !retro_set_environment ||
+        !retro_set_video_refresh ||
+        !retro_set_audio_sample ||
+        !retro_set_audio_sample_batch ||
+        !retro_set_input_poll ||
+        !retro_set_input_state ||
+        !retro_load_game ||
+        !retro_run) {
+        lastStatusMsg = "Core incompleto";
+        isRunning = false;
+        dlclose(handle);
+        shutdownOpenSL();
+        env->ReleaseStringUTFChars(romPath, rom);
+        env->ReleaseStringUTFChars(coreLibPath, corePath);
+        env->ReleaseStringUTFChars(saveDir, sDir);
+        return;
+    }
 
     // Registrar callbacks.
     retro_set_environment(core_environment);
@@ -545,34 +587,34 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
         lastStatusMsg = "OK: Juego ejecutándose";
 
-        auto nextFrameTime =
-            std::chrono::steady_clock::now();
+        // Usar el reloj real que anuncia el core: PCSX-ReARMed informa
+        // 60 Hz para NTSC y 50 Hz para PAL. No forzar 60 Hz a todos los juegos.
+        double targetFps = 60.0;
+        if (retro_get_system_av_info) {
+            retro_system_av_info avInfo{};
+            retro_get_system_av_info(&avInfo);
+            if (avInfo.timing.fps >= 40.0 && avInfo.timing.fps <= 75.0) {
+                targetFps = avInfo.timing.fps;
+            }
+        }
+
+        const auto frameDuration =
+            std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                std::chrono::duration<double>(1.0 / targetFps));
+
+        auto nextFrameTime = std::chrono::steady_clock::now();
 
         while (isRunning) {
-
             retro_run();
 
-            size_t qSize = audioQueuedSamples();
-
-            long stepMicros = 16666;
-
-            if (qSize < 10240) {
-                stepMicros = 14800;
-            } else if (qSize > 18432) {
-                stepMicros = 18200;
-            }
-
-            nextFrameTime +=
-                std::chrono::microseconds(stepMicros);
-
-            auto now =
-                std::chrono::steady_clock::now();
+            nextFrameTime += frameDuration;
+            const auto now = std::chrono::steady_clock::now();
 
             if (nextFrameTime > now) {
-                std::this_thread::sleep_until(
-                    nextFrameTime
-                );
-            } else {
+                std::this_thread::sleep_until(nextFrameTime);
+            } else if (now - nextFrameTime > frameDuration) {
+                // Si el dispositivo perdió más de un frame, evitar acumular
+                // retraso y ejecutar varios frames seguidos para "recuperar".
                 nextFrameTime = now;
             }
         }
@@ -583,6 +625,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
             std::string("Rechazado: ") + rom;
     }
 
+    isRunning = false;
     fnSetDevice = nullptr;
 
     if (retro_deinit) {
