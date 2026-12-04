@@ -1,4 +1,4 @@
-name: Compilar APK Xperia Play Emu
+name: Compilar APK Xperia Play Emu - recuperación de video
 
 on:
   push:
