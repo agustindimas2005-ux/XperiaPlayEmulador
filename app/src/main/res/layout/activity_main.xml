@@ -47,7 +47,7 @@
         android:layout_height="wrap_content"
         android:layout_alignParentTop="true"
         android:layout_centerHorizontal="true"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="76dp"
         android:background="#EE0A2552"
         android:gravity="center"
         android:orientation="horizontal"
@@ -73,13 +73,30 @@
             android:progress="30" />
 
         <Button
-            android:id="@+id/btn_reset_layout"
+            android:id="@+id/btn_edit_accept"
             android:layout_width="wrap_content"
             android:layout_height="34dp"
+            android:layout_marginStart="4dp"
+            android:text="Aceptar"
+            android:textSize="10sp" />
+
+        <Button
+            android:id="@+id/btn_edit_cancel"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginStart="4dp"
+            android:text="Cancelar"
+            android:textSize="10sp" />
+
+        <Button
+            android:id="@+id/btn_edit_reset"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginStart="4dp"
             android:backgroundTint="#992222"
-            android:text="Restablecer"
+            android:text="Reiniciar posición"
             android:textColor="#FFFFFF"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
     </LinearLayout>
 
 </RelativeLayout>
