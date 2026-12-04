@@ -31,6 +31,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Instalar la v3 junto a las versiones anteriores sin reemplazarlas.
+            applicationIdSuffix = ".audio3"
+            versionNameSuffix = "-audio3"
+        }
         release {
             isMinifyEnabled = false
         }
