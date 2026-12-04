@@ -4,6 +4,7 @@
 #include <EGL/egl.h>
 #include <GLES2/gl2.h>
 #include <cstdint>
+#include <cstddef>
 #include <vector>
 
 class GlesRenderer {
