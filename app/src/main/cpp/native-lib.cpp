@@ -815,17 +815,10 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         auto nextFrameTime = std::chrono::steady_clock::now();
 
         while (isRunning) {
-            retro_run();
-            // Si el juego está pausado y el core no envía un fotograma nuevo,
-            // volver a presentar la última textura con el encuadre solicitado.
-            if (aspectRedrawPending.exchange(false, std::memory_order_acq_rel)) {
-                std::lock_guard<std::mutex> frameLock(windowMutex);
-                if (glesRendererReady && emulatorWindow) {
-                    gGlesRenderer.redraw(
-                        shaderFlags.load(std::memory_order_relaxed),
-                        aspectRatioMode.load(std::memory_order_relaxed));
-                }
-            }
+            // Aplicar los comandos de estado ANTES de ejecutar el siguiente
+            // fotograma. Así una carga restaura el estado y ese mismo ciclo
+            // de retro_run puede presentar inmediatamente la imagen restaurada,
+            // incluso cuando el usuario dejó el juego en pausa.
             if (controllerChangePending.exchange(false, std::memory_order_acq_rel)) {
                 applyControllerDevice();
             }
@@ -886,6 +879,24 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
                     lastStatusMsg = "Juego reiniciado";
                 } else {
                     lastStatusMsg = "Este core no admite reinicio";
+                }
+            }
+
+            // Ejecutar el siguiente fotograma después de procesar guardado,
+            // carga o reinicio. La carga queda reflejada sin requerir que el
+            // usuario pause y reanude manualmente el juego.
+            if (isRunning) {
+                retro_run();
+            }
+
+            // Si el core no emitió un fotograma nuevo (por ejemplo, en pausa),
+            // redibujar la última textura, igual que en el arreglo de aspecto.
+            if (aspectRedrawPending.exchange(false, std::memory_order_acq_rel)) {
+                std::lock_guard<std::mutex> frameLock(windowMutex);
+                if (glesRendererReady && emulatorWindow) {
+                    gGlesRenderer.redraw(
+                        shaderFlags.load(std::memory_order_relaxed),
+                        aspectRatioMode.load(std::memory_order_relaxed));
                 }
             }
 
