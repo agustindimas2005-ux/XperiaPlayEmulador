@@ -269,39 +269,25 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     if (eglGetCurrentContext() != context_ &&
         eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE) return false;
 
-    // Evitar la conversión completa de cada píxel en CPU cuando el formato
-    // del core puede subirse directamente como textura GLES.
-    GLenum uploadFormat = GL_RGBA;
-    GLenum uploadType = GL_UNSIGNED_BYTE;
-    const void* uploadData = nullptr;
-    const size_t rowBytes32 = static_cast<size_t>(width) * 4;
-    const size_t rowBytes16 = static_cast<size_t>(width) * 2;
-
-    if (pixelFormat == 2 && pitch == rowBytes16) {
-        // Libretro RGB565: R ocupa los 5 bits altos y B los 5 bajos.
-        uploadFormat = GL_RGB;
-        uploadType = GL_UNSIGNED_SHORT_5_6_5;
-        uploadData = data;
-    } else if (pixelFormat == 1 && bgraUploadSupported_ && pitch == rowBytes32) {
-        // XRGB8888 en little-endian: bytes B,G,R,X. El shader solo usa RGB
-        // y escribe alpha=1 en la salida, así que el byte X no importa.
-        uploadFormat = GL_BGRA_EXT;
-        uploadType = GL_UNSIGNED_BYTE;
-        uploadData = data;
-    } else {
-        if (!convertFrame(data, width, height, pitch, pixelFormat)) return false;
-        uploadData = rgba_.data();
-    }
+    // Ruta conservadora y compatible con OpenGL ES 2: convertir a RGBA8888
+    // y subir siempre con formato interno/externo GL_RGBA. Las rutas directas
+    // RGB565/BGRA se retiran temporalmente porque una combinación de formatos
+    // incompatible puede dejar la textura sin contenido y producir pantalla negra.
+    if (!convertFrame(data, width, height, pitch, pixelFormat)) return false;
 
     glBindTexture(GL_TEXTURE_2D, texture_);
     if (textureWidth_ != width || textureHeight_ != height) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(width),
-                     static_cast<GLsizei>(height), 0, uploadFormat, uploadType, uploadData);
+                     static_cast<GLsizei>(height), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     rgba_.data());
+        if (glGetError() != GL_NO_ERROR) return false;
         textureWidth_ = width;
         textureHeight_ = height;
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(width),
-                        static_cast<GLsizei>(height), uploadFormat, uploadType, uploadData);
+                        static_cast<GLsizei>(height), GL_RGBA, GL_UNSIGNED_BYTE,
+                        rgba_.data());
+        if (glGetError() != GL_NO_ERROR) return false;
     }
 
     eglQuerySurface(display_, surface_, EGL_WIDTH, &surfaceWidth_);
