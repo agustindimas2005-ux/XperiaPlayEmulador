@@ -210,6 +210,8 @@ bool GlesRenderer::init(ANativeWindow* window) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    bgraUploadSupported_ = extensions && std::strstr(extensions, "GL_EXT_texture_format_BGRA8888");
 
     eglQuerySurface(display_, surface_, EGL_WIDTH, &surfaceWidth_);
     eglQuerySurface(display_, surface_, EGL_HEIGHT, &surfaceHeight_);
@@ -245,13 +247,13 @@ bool GlesRenderer::convertFrame(const void* data, unsigned width, unsigned heigh
                 const uint16_t p = row[x];
                 if (pixelFormat == 2) {
                     // RGB565: los 5 bits menos significativos representan rojo.
-                    out[x*4+0] = static_cast<uint8_t>((p & 31) * 255 / 31);
+                    out[x*4+0] = static_cast<uint8_t>(((p >> 11) & 31) * 255 / 31);
                     out[x*4+1] = static_cast<uint8_t>(((p >> 5) & 63) * 255 / 63);
-                    out[x*4+2] = static_cast<uint8_t>(((p >> 11) & 31) * 255 / 31);
+                    out[x*4+2] = static_cast<uint8_t>((p & 31) * 255 / 31);
                 } else {
-                    out[x*4+0] = static_cast<uint8_t>((p & 31) * 255 / 31);
+                    out[x*4+0] = static_cast<uint8_t>(((p >> 10) & 31) * 255 / 31);
                     out[x*4+1] = static_cast<uint8_t>(((p >> 5) & 31) * 255 / 31);
-                    out[x*4+2] = static_cast<uint8_t>(((p >> 10) & 31) * 255 / 31);
+                    out[x*4+2] = static_cast<uint8_t>((p & 31) * 255 / 31);
                 }
                 out[x*4+3] = 255;
             }
@@ -267,17 +269,39 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     if (eglGetCurrentContext() != context_ &&
         eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE) return false;
 
-    if (!convertFrame(data, width, height, pitch, pixelFormat)) return false;
+    // Evitar la conversión completa de cada píxel en CPU cuando el formato
+    // del core puede subirse directamente como textura GLES.
+    GLenum uploadFormat = GL_RGBA;
+    GLenum uploadType = GL_UNSIGNED_BYTE;
+    const void* uploadData = nullptr;
+    const size_t rowBytes32 = static_cast<size_t>(width) * 4;
+    const size_t rowBytes16 = static_cast<size_t>(width) * 2;
+
+    if (pixelFormat == 2 && pitch == rowBytes16) {
+        // Libretro RGB565: R ocupa los 5 bits altos y B los 5 bajos.
+        uploadFormat = GL_RGB;
+        uploadType = GL_UNSIGNED_SHORT_5_6_5;
+        uploadData = data;
+    } else if (pixelFormat == 1 && bgraUploadSupported_ && pitch == rowBytes32) {
+        // XRGB8888 en little-endian: bytes B,G,R,X. El shader solo usa RGB
+        // y escribe alpha=1 en la salida, así que el byte X no importa.
+        uploadFormat = GL_BGRA_EXT;
+        uploadType = GL_UNSIGNED_BYTE;
+        uploadData = data;
+    } else {
+        if (!convertFrame(data, width, height, pitch, pixelFormat)) return false;
+        uploadData = rgba_.data();
+    }
 
     glBindTexture(GL_TEXTURE_2D, texture_);
     if (textureWidth_ != width || textureHeight_ != height) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(width),
-                     static_cast<GLsizei>(height), 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba_.data());
+                     static_cast<GLsizei>(height), 0, uploadFormat, uploadType, uploadData);
         textureWidth_ = width;
         textureHeight_ = height;
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(width),
-                        static_cast<GLsizei>(height), GL_RGBA, GL_UNSIGNED_BYTE, rgba_.data());
+                        static_cast<GLsizei>(height), uploadFormat, uploadType, uploadData);
     }
 
     eglQuerySurface(display_, surface_, EGL_WIDTH, &surfaceWidth_);
@@ -288,17 +312,13 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    const float sourceAspect = static_cast<float>(width) / static_cast<float>(height);
-    const float targetAspect = static_cast<float>(surfaceWidth_) / static_cast<float>(surfaceHeight_);
-    float halfW = 1.0f, halfH = 1.0f;
-    if (targetAspect > sourceAspect) halfW = sourceAspect / targetAspect;
-    else halfH = targetAspect / sourceAspect;
-
+    // Mantener el comportamiento de pantalla completa de la versión anterior:
+    // la imagen ocupa toda la Surface, sin introducir bandas 4:3.
     const GLfloat vertices[] = {
-        -halfW, -halfH, 0.0f, 1.0f,
-         halfW, -halfH, 1.0f, 1.0f,
-        -halfW,  halfH, 0.0f, 0.0f,
-         halfW,  halfH, 1.0f, 0.0f
+        -1.0f, -1.0f, 0.0f, 1.0f,
+         1.0f, -1.0f, 1.0f, 1.0f,
+        -1.0f,  1.0f, 0.0f, 0.0f,
+         1.0f,  1.0f, 1.0f, 0.0f
     };
 
     glUseProgram(program_);
