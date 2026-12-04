@@ -217,8 +217,11 @@ static bool core_environment(unsigned cmd, void *data) {
                 "pcsx_rearmed_neon_enhancement_enable"
             ) == 0 && neonEnhancementAvailable.load()
         ) {
+            // No permitir X2 si el core no registra también su corrección
+            // de texturas: evita reactivar el modo que causa defectos conocidos.
             var->value =
-                neonEnhancementEnabled ? "enabled" : "disabled";
+                (neonEnhancementEnabled && textureFixupAvailable.load(std::memory_order_acquire))
+                    ? "enabled" : "disabled";
             return true;
         }
 
