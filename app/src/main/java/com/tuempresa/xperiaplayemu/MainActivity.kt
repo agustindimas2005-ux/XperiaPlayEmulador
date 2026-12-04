@@ -19,6 +19,9 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.OnBackPressedCallback
+import android.app.AlertDialog
+import android.widget.Toast
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -51,6 +54,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     )
     external fun sendScreenTouch(x: Float, y: Float, action: Int)
     external fun stopEmulatorCore()
+    external fun requestStateOperation(path: String, operation: Int): Boolean
+    external fun requestGameReset(): Boolean
 
     private lateinit var loadingBox: LinearLayout
     private lateinit var txtOverlay: TextView
@@ -116,6 +121,21 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         setupGamepadCallbacks()
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Salir del juego")
+                    .setMessage("¿Quieres salir del juego y volver al menú principal?")
+                    .setPositiveButton("Sí") { _, _ -> finish() }
+                    .setNegativeButton("No") { dialog, _ ->
+                        dialog.dismiss()
+                        hideSystemBars()
+                    }
+                    .setOnCancelListener { hideSystemBars() }
+                    .show()
+            }
+        })
+
         window.decorView.setOnSystemUiVisibilityChangeListener { vis ->
             if ((vis and View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) {
                 uiHandler.removeCallbacks(rehideRunnable)
@@ -155,6 +175,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     rgb32Enabled = it
                     setRGB32Output(it)
                 },
+
+                onQuickSave = { requestQuickState(1) },
+                onQuickLoad = { requestQuickState(2) },
+                onRestartGame = { confirmRestartGame() },
 
                 onHideBars = {
                     hideSystemBars()
@@ -228,6 +252,49 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
             )
             gamepadView.saveLayout()
         }
+    }
+
+    private fun quickStateFile(): File {
+        val folder = File(filesDir, "quick_states")
+        if (!folder.exists()) folder.mkdirs()
+        val safeName = File(gamePath).name
+            .replace(Regex("[^A-Za-z0-9._-]"), "_")
+            .ifBlank { "current_game" }
+        return File(folder, "$safeName.state")
+    }
+
+    private fun requestQuickState(operation: Int) {
+        if (emuMode != "PS1") {
+            Toast.makeText(this, "Esta función solo está disponible para juegos PS1.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val stateFile = quickStateFile()
+        if (operation == 2 && !stateFile.exists()) {
+            Toast.makeText(this, "Todavía no existe un guardado rápido para este juego.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val accepted = requestStateOperation(stateFile.absolutePath, operation)
+        val message = if (!accepted) "El emulador todavía no está listo." else
+            if (operation == 1) "Guardado rápido solicitado…" else "Carga rápida solicitada…"
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+        hideSystemBars()
+    }
+
+    private fun confirmRestartGame() {
+        AlertDialog.Builder(this)
+            .setTitle("Reiniciar juego")
+            .setMessage("El juego volverá a comenzar desde el inicio. ¿Quieres continuar?")
+            .setPositiveButton("Reiniciar") { _, _ ->
+                val accepted = requestGameReset()
+                Toast.makeText(
+                    this,
+                    if (accepted) "Reinicio solicitado…" else "El emulador todavía no está listo.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                hideSystemBars()
+            }
+            .setNegativeButton("Cancelar") { _, _ -> hideSystemBars() }
+            .show()
     }
 
     private fun triggerHaptic() {
