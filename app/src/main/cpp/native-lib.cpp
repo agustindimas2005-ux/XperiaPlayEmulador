@@ -467,8 +467,7 @@ JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setExternalShader(
     JNIEnv*, jobject, jstring
 ) {
-    // El renderizador externo se desactivó temporalmente para restaurar
-    // la ruta nativa de video y evitar alteraciones de color.
+    // Temporalmente sin efecto: la ruta de renderizado vuelve a ser la nativa.
 }
 
 // ---------------------------------------------------------
