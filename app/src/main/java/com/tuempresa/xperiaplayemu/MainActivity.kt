@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     external fun getCoreStatus(): String
     external fun setAnalogMode(enabled: Boolean)
+    external fun getAnalogMode(): Boolean
     external fun setRGB32Output(enabled: Boolean)
     external fun isEnhancedResolutionAvailable(): Boolean
     external fun setEnhancedResolution(enabled: Boolean)
@@ -167,10 +168,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
             InGameMenu.show(
                 this,
                 gamepadView,
+                initialAnalogMode = getAnalogMode(),
 
-                onAnalogChanged = {
-                    analogEnabled = it
-                    setAnalogMode(it)
+                onAnalogChanged = { requested ->
+                    setAnalogMode(requested)
+                    analogEnabled = getAnalogMode()
+                    analogEnabled
                 },
 
                 onVibrateChanged = {
