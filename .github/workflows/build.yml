@@ -2,7 +2,7 @@ name: Compilar APK Xperia Play Emu
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "joystick-shader-system-experiment" ]
   workflow_dispatch:
 
 jobs:
