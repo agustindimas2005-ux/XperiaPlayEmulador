@@ -676,7 +676,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
                 } else {
                     std::ifstream in(path, std::ios::binary | std::ios::ate);
                     if (stateSize && retro_unserialize && in &&
-                        static_cast<size_t>(in.tellg()) == stateSize) {
+                        static_cast<std::streamoff>(in.tellg()) == static_cast<std::streamoff>(stateSize)) {
                         std::vector<uint8_t> state(stateSize);
                         in.seekg(0, std::ios::beg);
                         in.read(reinterpret_cast<char*>(state.data()), static_cast<std::streamsize>(state.size()));
