@@ -450,7 +450,8 @@ JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
     JNIEnv*, jobject, jboolean enabled
 ) {
-    if (!neonEnhancementAvailable.load()) return;
+    // Se puede fijar antes de que el core registre sus opciones; si el core
+    // soporta NEON, leerá el valor durante retro_load_game().
     neonEnhancementEnabled.store(enabled == JNI_TRUE);
     varUpdated.store(true);
 }
