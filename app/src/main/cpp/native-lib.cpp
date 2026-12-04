@@ -2,8 +2,6 @@
 #include <jni.h>
 #include <android/native_window_jni.h>
 #include <android/log.h>
-#include <EGL/egl.h>
-#include <GLES2/gl2.h>
 
 #include <sys/resource.h>
 #include <dlfcn.h>
@@ -75,14 +73,6 @@ typedef int16_t (*retro_input_state_t)(
 
 static ANativeWindow* emulatorWindow = nullptr;
 static std::mutex windowMutex;
-static EGLDisplay eglDisplay = EGL_NO_DISPLAY;
-static EGLSurface eglSurface = EGL_NO_SURFACE;
-static EGLContext eglContext = EGL_NO_CONTEXT;
-static GLuint glProgram = 0;
-static GLuint glTexture = 0;
-static std::mutex shaderPathMutex;
-static std::string requestedShaderPath;
-static std::string activeShaderPath;
 static std::atomic<bool> controllerChangePending{true};
 
 static std::atomic<bool> isRunning(false);
@@ -255,208 +245,135 @@ static bool core_environment(unsigned cmd, void *data) {
 
 
 
-static GLuint compileGlShader(GLenum type, const char* source) {
-    GLuint shader = glCreateShader(type);
-    glShaderSource(shader, 1, &source, nullptr);
-    glCompileShader(shader);
-    GLint ok = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok) {
-        glDeleteShader(shader);
-        return 0;
-    }
-    return shader;
-}
-
-static GLuint buildGlProgram(const std::string& fragmentSource) {
-    const char* vertexSource =
-        "attribute vec2 aPosition; attribute vec2 aTexCoord; varying vec2 vTexCoord;"
-        "void main(){ gl_Position=vec4(aPosition,0.0,1.0); vTexCoord=aTexCoord; }";
-    GLuint vs = compileGlShader(GL_VERTEX_SHADER, vertexSource);
-    GLuint fs = compileGlShader(GL_FRAGMENT_SHADER, fragmentSource.c_str());
-    if (!vs || !fs) {
-        if (vs) glDeleteShader(vs);
-        if (fs) glDeleteShader(fs);
-        return 0;
-    }
-    GLuint program = glCreateProgram();
-    glAttachShader(program, vs);
-    glAttachShader(program, fs);
-    glBindAttribLocation(program, 0, "aPosition");
-    glBindAttribLocation(program, 1, "aTexCoord");
-    glLinkProgram(program);
-    GLint linked = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &linked);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
-    if (!linked) {
-        glDeleteProgram(program);
-        return 0;
-    }
-    return program;
-}
-
-static const std::string defaultFragmentShader =
-    "precision mediump float; uniform sampler2D uTexture; varying vec2 vTexCoord;"
-    "void main(){ gl_FragColor=texture2D(uTexture,vTexCoord); }";
-
-static bool initGlRenderer(ANativeWindow* window) {
-    eglDisplay = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-    if (eglDisplay == EGL_NO_DISPLAY) return false;
-    EGLint major = 0, minor = 0;
-    if (!eglInitialize(eglDisplay, &major, &minor)) return false;
-    const EGLint attrs[] = {
-        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
-        EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
-        EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
-        EGL_NONE
-    };
-    EGLConfig config = nullptr;
-    EGLint count = 0;
-    if (!eglChooseConfig(eglDisplay, attrs, &config, 1, &count) || count == 0) return false;
-    const EGLint contextAttrs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
-    eglContext = eglCreateContext(eglDisplay, config, EGL_NO_CONTEXT, contextAttrs);
-    if (eglContext == EGL_NO_CONTEXT) return false;
-    eglSurface = eglCreateWindowSurface(eglDisplay, config, window, nullptr);
-    if (eglSurface == EGL_NO_SURFACE) return false;
-    if (!eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) return false;
-    glProgram = buildGlProgram(defaultFragmentShader);
-    if (!glProgram) return false;
-    glGenTextures(1, &glTexture);
-    glBindTexture(GL_TEXTURE_2D, glTexture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    return true;
-}
-
-static void updateExternalShaderIfNeeded() {
-    std::string path;
-    {
-        std::lock_guard<std::mutex> lock(shaderPathMutex);
-        path = requestedShaderPath;
-    }
-    if (path == activeShaderPath) return;
-    GLuint nextProgram = 0;
-    if (!path.empty()) {
-        std::ifstream in(path, std::ios::binary);
-        if (in) {
-            std::string source((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-            if (source.find("precision ") == std::string::npos) {
-                if (source.rfind("#version 100", 0) == 0) {
-                    const size_t lineEnd = source.find('\n');
-                    if (lineEnd != std::string::npos)
-                        source.insert(lineEnd + 1, "precision mediump float;\n");
-                } else {
-                    source = "precision mediump float;\n" + source;
-                }
-            }
-            if (source.find("void main") != std::string::npos &&
-                source.find("gl_FragColor") != std::string::npos &&
-                source.find("uTexture") != std::string::npos &&
-                source.find("vTexCoord") != std::string::npos) {
-                nextProgram = buildGlProgram(source);
-            }
-        }
-    } else {
-        nextProgram = buildGlProgram(defaultFragmentShader);
-    }
-    if (nextProgram) {
-        if (glProgram) glDeleteProgram(glProgram);
-        glProgram = nextProgram;
-        activeShaderPath = path;
-        lastStatusMsg = path.empty() ? "Shader desactivado" : "Shader GLSL aplicado";
-    } else {
-        lastStatusMsg = "Error al cargar shader GLSL; se conserva el shader anterior";
-    }
-}
-
-static void destroyGlRenderer() {
-    if (eglDisplay != EGL_NO_DISPLAY && eglContext != EGL_NO_CONTEXT) {
-        eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext);
-        if (glTexture) glDeleteTextures(1, &glTexture);
-        if (glProgram) glDeleteProgram(glProgram);
-    }
-    glTexture = 0;
-    glProgram = 0;
-    if (eglDisplay != EGL_NO_DISPLAY) {
-        eglMakeCurrent(eglDisplay, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
-        if (eglSurface != EGL_NO_SURFACE) eglDestroySurface(eglDisplay, eglSurface);
-        if (eglContext != EGL_NO_CONTEXT) eglDestroyContext(eglDisplay, eglContext);
-        eglTerminate(eglDisplay);
-    }
-    eglDisplay = EGL_NO_DISPLAY;
-    eglSurface = EGL_NO_SURFACE;
-    eglContext = EGL_NO_CONTEXT;
-}
-
 // ---------------------------------------------------------
-// VIDEO
+// VIDEO: ruta nativa estable
 // ---------------------------------------------------------
 
 static void core_video_refresh(
-    const void *data, unsigned width, unsigned height, size_t pitch
+    const void *data,
+    unsigned width,
+    unsigned height,
+    size_t pitch
 ) {
-    if (!data || !width || !height || eglDisplay == EGL_NO_DISPLAY ||
-        eglSurface == EGL_NO_SURFACE || !eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext))
+
+    std::lock_guard<std::mutex> lock(windowMutex);
+
+    if (
+        !data ||
+        !emulatorWindow ||
+        width == 0 ||
+        height == 0
+    ) {
         return;
-
-    updateExternalShaderIfNeeded();
-    EGLint surfaceW = 0, surfaceH = 0;
-    eglQuerySurface(eglDisplay, eglSurface, EGL_WIDTH, &surfaceW);
-    eglQuerySurface(eglDisplay, eglSurface, EGL_HEIGHT, &surfaceH);
-    if (surfaceW <= 0 || surfaceH <= 0) return;
-
-    std::vector<uint8_t> rgba(static_cast<size_t>(width) * height * 4);
-    for (unsigned y = 0; y < height; ++y) {
-        const uint8_t* row = static_cast<const uint8_t*>(data) + y * pitch;
-        for (unsigned x = 0; x < width; ++x) {
-            uint8_t* dst = &rgba[(static_cast<size_t>(y) * width + x) * 4];
-            if (pixelFormat == 1) {
-                uint32_t p = reinterpret_cast<const uint32_t*>(row)[x];
-                dst[0] = static_cast<uint8_t>(p & 0xFF);
-                dst[1] = static_cast<uint8_t>((p >> 8) & 0xFF);
-                dst[2] = static_cast<uint8_t>((p >> 16) & 0xFF);
-            } else if (pixelFormat == 2) {
-                uint16_t p = reinterpret_cast<const uint16_t*>(row)[x];
-                dst[0] = static_cast<uint8_t>((p & 0x1F) * 255 / 31);
-                dst[1] = static_cast<uint8_t>(((p >> 5) & 0x3F) * 255 / 63);
-                dst[2] = static_cast<uint8_t>(((p >> 11) & 0x1F) * 255 / 31);
-            } else {
-                uint16_t p = reinterpret_cast<const uint16_t*>(row)[x];
-                dst[0] = static_cast<uint8_t>((p & 0x1F) * 255 / 31);
-                dst[1] = static_cast<uint8_t>(((p >> 5) & 0x1F) * 255 / 31);
-                dst[2] = static_cast<uint8_t>(((p >> 10) & 0x1F) * 255 / 31);
-            }
-            dst[3] = 255;
-        }
     }
 
-    glViewport(0, 0, surfaceW, surfaceH);
-    glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, glTexture);
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(width),
-                 static_cast<GLsizei>(height), 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    if (width != lastW || height != lastH) {
 
-    const GLfloat vertices[] = {
-        -1.f,-1.f, 0.f,1.f,  1.f,-1.f, 1.f,1.f,
-        -1.f, 1.f, 0.f,0.f,  1.f, 1.f, 1.f,0.f
-    };
-    glUseProgram(glProgram);
-    glUniform1i(glGetUniformLocation(glProgram, "uTexture"), 0);
-    glEnableVertexAttribArray(0);
-    glEnableVertexAttribArray(1);
-    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), vertices);
-    glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 4 * sizeof(GLfloat), vertices + 2);
-    glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    glDisableVertexAttribArray(0);
-    glDisableVertexAttribArray(1);
-    eglSwapBuffers(eglDisplay, eglSurface);
+        ANativeWindow_setBuffersGeometry(
+            emulatorWindow,
+            width,
+            height,
+            WINDOW_FORMAT_RGBA_8888
+        );
+
+        lastW = width;
+        lastH = height;
+    }
+
+    ANativeWindow_Buffer buffer;
+
+    if (
+        ANativeWindow_lock(
+            emulatorWindow,
+            &buffer,
+            nullptr
+        ) == 0
+    ) {
+
+        uint32_t* dst =
+            static_cast<uint32_t*>(buffer.bits);
+
+        const uint8_t* srcRow =
+            static_cast<const uint8_t*>(data);
+
+        unsigned copyW = std::min(
+            width,
+            static_cast<unsigned>(buffer.width)
+        );
+
+        unsigned copyH = std::min(
+            height,
+            static_cast<unsigned>(buffer.height)
+        );
+
+        for (unsigned y = 0; y < copyH; y++) {
+
+            uint32_t* dstRow =
+                dst + y * buffer.stride;
+
+            if (pixelFormat == 2) {
+
+                // RGB565.
+                const uint16_t* src =
+                    reinterpret_cast<const uint16_t*>(
+                        srcRow + y * pitch
+                    );
+
+                for (unsigned x = 0; x < copyW; x++) {
+
+                    uint16_t p = src[x];
+
+                    dstRow[x] =
+                        0xFF000000 |
+                        (((p & 0x1F) * 255 / 31) << 16) |
+                        ((((p >> 5) & 0x3F) * 255 / 63) << 8) |
+                        (((p >> 11) & 0x1F) * 255 / 31);
+                }
+
+            } else if (pixelFormat == 1) {
+
+                // XRGB8888.
+                const uint32_t* src =
+                    reinterpret_cast<const uint32_t*>(
+                        srcRow + y * pitch
+                    );
+
+                for (unsigned x = 0; x < copyW; x++) {
+
+                    uint32_t p = src[x];
+
+                    dstRow[x] =
+                        0xFF000000 |
+                        ((p & 0xFF) << 16) |
+                        (((p >> 8) & 0xFF) << 8) |
+                        ((p >> 16) & 0xFF);
+                }
+
+            } else {
+
+                // Formato RGB de 15 bits.
+                const uint16_t* src =
+                    reinterpret_cast<const uint16_t*>(
+                        srcRow + y * pitch
+                    );
+
+                for (unsigned x = 0; x < copyW; x++) {
+
+                    uint16_t p = src[x];
+
+                    dstRow[x] =
+                        0xFF000000 |
+                        (((p & 0x1F) * 255 / 31) << 16) |
+                        ((((p >> 5) & 0x1F) * 255 / 31) << 8) |
+                        (((p >> 10) & 0x1F) * 255 / 31);
+                }
+            }
+        }
+
+        ANativeWindow_unlockAndPost(emulatorWindow);
+    }
 }
+
 
 // ---------------------------------------------------------
 // AUDIO
@@ -669,17 +586,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     }
 
     audioResetQueue();
-    if (!initGlRenderer(emulatorWindow)) {
-        lastStatusMsg = "Error al iniciar OpenGL ES 2.0";
-        isRunning = false;
-        destroyGlRenderer();
-        if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; }
-        env->ReleaseStringUTFChars(romPath, rom);
-        env->ReleaseStringUTFChars(coreLibPath, corePath);
-        env->ReleaseStringUTFChars(saveDir, sDir);
-        return;
-    }
-    activeShaderPath = "__renderer_reinitialized__";
     neonEnhancementAvailable.store(false);
     analogModeApplied.store(false, std::memory_order_release);
     isRunning = true;
@@ -688,7 +594,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         lastStatusMsg = "Error al iniciar audio";
         shutdownOpenSL();
         isRunning = false;
-        destroyGlRenderer();
         { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
@@ -707,7 +612,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         isRunning = false;
 
         shutdownOpenSL();
-        destroyGlRenderer();
         { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
 
         env->ReleaseStringUTFChars(romPath, rom);
@@ -786,7 +690,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         isRunning = false;
         dlclose(handle);
         shutdownOpenSL();
-        destroyGlRenderer();
         { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
@@ -929,7 +832,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     isRunning = false;
     analogModeApplied.store(false, std::memory_order_release);
     fnSetDevice = nullptr;
-    destroyGlRenderer();
     { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
 
     if (retro_deinit) {
