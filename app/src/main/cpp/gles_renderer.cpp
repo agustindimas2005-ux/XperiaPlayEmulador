@@ -27,25 +27,36 @@ static const char* FRAGMENT_SHADER = R"(
 precision mediump float;
 uniform sampler2D uTexture;
 uniform vec2 uInverseSize;
-uniform int uFxaaEnabled;
+uniform int uShaderFlags;
 varying vec2 vTexCoord;
 
 float luma(vec3 rgb) {
     return dot(rgb, vec3(0.299, 0.587, 0.114));
 }
 
-void main() {
-    vec3 center = texture2D(uTexture, vTexCoord).rgb;
-    if (uFxaaEnabled == 0) {
-        gl_FragColor = vec4(center, 1.0);
-        return;
+vec2 warpCoord(vec2 uv) {
+    if ((uShaderFlags & 8) != 0) {
+        vec2 p = uv * 2.0 - 1.0;
+        p *= 1.0 + 0.075 * dot(p, p);
+        uv = p * 0.5 + 0.5;
     }
+    return uv;
+}
+vec3 sampleScene(vec2 uv) {
+    vec2 p = warpCoord(uv);
+    if ((uShaderFlags & 8) != 0 && (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0)) return vec3(0.0);
+    return texture2D(uTexture, p).rgb;
+}
+void main() {
+    vec3 center = sampleScene(vTexCoord);
+    vec3 resultColor = center;
+    if ((uShaderFlags & 1) != 0) {
 
     vec2 px = uInverseSize;
-    vec3 nw = texture2D(uTexture, vTexCoord + vec2(-px.x, -px.y)).rgb;
-    vec3 ne = texture2D(uTexture, vTexCoord + vec2( px.x, -px.y)).rgb;
-    vec3 sw = texture2D(uTexture, vTexCoord + vec2(-px.x,  px.y)).rgb;
-    vec3 se = texture2D(uTexture, vTexCoord + vec2( px.x,  px.y)).rgb;
+    vec3 nw = sampleScene(vTexCoord + vec2(-px.x, -px.y));
+    vec3 ne = sampleScene(vTexCoord + vec2( px.x, -px.y));
+    vec3 sw = sampleScene(vTexCoord + vec2(-px.x,  px.y));
+    vec3 se = sampleScene(vTexCoord + vec2( px.x,  px.y));
 
     float lumaM = luma(center);
     float lumaNW = luma(nw);
@@ -58,9 +69,8 @@ void main() {
     float range = lumaMax - lumaMin;
 
     if (range < max(0.0312, lumaMax * 0.125)) {
-        gl_FragColor = vec4(center, 1.0);
-        return;
-    }
+        resultColor = center;
+    } else {
 
     vec2 direction;
     direction.x = -((lumaNW + lumaNE) - (lumaSW + lumaSE));
@@ -71,17 +81,27 @@ void main() {
     direction = clamp(direction * reciprocal, vec2(-8.0), vec2(8.0)) * px;
 
     vec3 rgbA = 0.5 * (
-        texture2D(uTexture, vTexCoord + direction * (1.0 / 3.0 - 0.5)).rgb +
-        texture2D(uTexture, vTexCoord + direction * (2.0 / 3.0 - 0.5)).rgb
+        sampleScene(vTexCoord + direction * (1.0 / 3.0 - 0.5)) +
+        sampleScene(vTexCoord + direction * (2.0 / 3.0 - 0.5))
     );
 
     vec3 rgbB = rgbA * 0.5 + 0.25 * (
-        texture2D(uTexture, vTexCoord + direction * -0.5).rgb +
-        texture2D(uTexture, vTexCoord + direction *  0.5).rgb
+        sampleScene(vTexCoord + direction * -0.5) +
+        sampleScene(vTexCoord + direction *  0.5)
     );
 
     float lumaB = luma(rgbB);
-    vec3 resultColor = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
+    resultColor = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
+    }
+    if ((uShaderFlags & 2) != 0) {
+        float scan = 0.92 + 0.08 * sin(gl_FragCoord.y * 3.14159265);
+        resultColor *= scan;
+    }
+    if ((uShaderFlags & 4) != 0) {
+        float stripe = mod(floor(gl_FragCoord.x), 3.0);
+        vec3 mask = stripe < 1.0 ? vec3(1.0, 0.88, 0.88) : (stripe < 2.0 ? vec3(0.88, 1.0, 0.88) : vec3(0.88, 0.88, 1.0));
+        resultColor *= mask;
+    }
     gl_FragColor = vec4(resultColor, 1.0);
 }
 )";
@@ -145,10 +165,10 @@ bool GlesRenderer::createProgram() {
     positionLoc_ = glGetAttribLocation(program_, "aPosition");
     texCoordLoc_ = glGetAttribLocation(program_, "aTexCoord");
     samplerLoc_ = glGetUniformLocation(program_, "uTexture");
-    fxaaLoc_ = glGetUniformLocation(program_, "uFxaaEnabled");
+    shaderFlagsLoc_ = glGetUniformLocation(program_, "uShaderFlags");
     inverseSizeLoc_ = glGetUniformLocation(program_, "uInverseSize");
     return positionLoc_ >= 0 && texCoordLoc_ >= 0 && samplerLoc_ >= 0 &&
-           fxaaLoc_ >= 0 && inverseSizeLoc_ >= 0;
+           shaderFlagsLoc_ >= 0 && inverseSizeLoc_ >= 0;
 }
 
 bool GlesRenderer::init(ANativeWindow* window) {
@@ -269,7 +289,7 @@ bool GlesRenderer::convertFrame(const void* data, unsigned width, unsigned heigh
 }
 
 bool GlesRenderer::render(const void* data, unsigned width, unsigned height, size_t pitch,
-                          unsigned pixelFormat, bool fxaaEnabled) {
+                          unsigned pixelFormat, unsigned shaderFlags) {
     if (display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE ||
         context_ == EGL_NO_CONTEXT || !data) return false;
     if (eglGetCurrentContext() != context_ &&
@@ -324,7 +344,7 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, texture_);
     glUniform1i(samplerLoc_, 0);
-    glUniform1i(fxaaLoc_, fxaaEnabled ? 1 : 0);
+    glUniform1i(shaderFlagsLoc_, static_cast<GLint>(shaderFlags));
     glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(width),
                 1.0f / static_cast<float>(height));
 
