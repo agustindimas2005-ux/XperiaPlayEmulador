@@ -87,10 +87,6 @@ static std::atomic<bool> textureFixupEnabled(true);
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::vector<uint32_t> fxaaScratch;
 
-static inline unsigned fxaaLuma(uint32_t p) {
-    return (((p >> 16) & 0xff) * 77u + ((p >> 8) & 0xff) * 150u + (p & 0xff) * 29u) >> 8;
-}
-
 static void applyFxaa(uint32_t* pixels, unsigned width, unsigned height, unsigned stride) {
     if (!fxaaEnabled.load(std::memory_order_relaxed) || width < 3 || height < 3) return;
     const size_t count = static_cast<size_t>(width) * height;
