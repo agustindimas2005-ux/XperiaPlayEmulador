@@ -20,6 +20,7 @@
 #include <iterator>
 
 #include "audio_engine.h"
+#include "gles_renderer.h"
 
 struct retro_game_info {
     const char *path;
@@ -83,6 +84,7 @@ static std::atomic<bool> rgb32OutputEnabled(true);
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<bool> fxaaEnabled(false);
+static bool glesRendererReady = false;
 static std::atomic<bool> varUpdated(true);
 
 static int16_t joypadState[16] = {0};
@@ -268,6 +270,23 @@ static void core_video_refresh(
         return;
     }
 
+    // Presentación GPU. FXAA se ejecuta en OpenGL ES, nunca en el bucle CPU.
+    if (glesRendererReady) {
+        if (gGlesRenderer.render(
+                data, width, height, pitch, pixelFormat,
+                fxaaEnabled.load(std::memory_order_relaxed))) {
+            return;
+        }
+
+        // Si EGL pierde la Surface o falla el swap, liberar el contexto y
+        // volver a la presentación nativa para no dejar la pantalla congelada.
+        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
+                            "OpenGL ES falló; se activa la salida nativa de respaldo");
+        gGlesRenderer.shutdown();
+        glesRendererReady = false;
+        // Conservar la preferencia FXAA del usuario aunque se active el respaldo nativo.
+    }
+
     if (width != lastW || height != lastH) {
 
         ANativeWindow_setBuffersGeometry(
@@ -371,35 +390,6 @@ static void core_video_refresh(
             }
         }
 
-
-        // FXAA ligero de 5 muestras: sin asignaciones por fotograma.
-        if (fxaaEnabled.load(std::memory_order_relaxed) && copyW > 2 && copyH > 2) {
-            const size_t count = static_cast<size_t>(buffer.stride) * copyH;
-            static std::vector<uint32_t> source;
-            if (source.size() < count) source.resize(count);
-            std::memcpy(source.data(), dst, count * sizeof(uint32_t));
-            auto lum = [](uint32_t p) -> int {
-                return ((((p >> 16) & 255) * 3) + (((p >> 8) & 255) * 6) + (p & 255)) / 10;
-            };
-            for (unsigned y = 1; y + 1 < copyH; ++y) {
-                uint32_t* out = dst + static_cast<size_t>(y) * buffer.stride;
-                const uint32_t* row = source.data() + static_cast<size_t>(y) * buffer.stride;
-                const uint32_t* up = row - buffer.stride;
-                const uint32_t* down = row + buffer.stride;
-                for (unsigned x = 1; x + 1 < copyW; ++x) {
-                    const uint32_t c=row[x], l=row[x-1], r=row[x+1], u=up[x], d=down[x];
-                    const int lc=lum(c), ll=lum(l), lr=lum(r), lu=lum(u), ld=lum(d);
-                    const int hi=std::max(lc,std::max(std::max(ll,lr),std::max(lu,ld)));
-                    const int lo=std::min(lc,std::min(std::min(ll,lr),std::min(lu,ld)));
-                    if (hi-lo < std::max(12,hi>>3)) continue;
-                    const unsigned ar=((((l>>16)&255)+((r>>16)&255)+((u>>16)&255)+((d>>16)&255))>>2);
-                    const unsigned ag=((((l>>8)&255)+((r>>8)&255)+((u>>8)&255)+((d>>8)&255))>>2);
-                    const unsigned ab=((l&255)+(r&255)+(u&255)+(d&255))>>2;
-                    const unsigned cr=(c>>16)&255, cg=(c>>8)&255, cb=c&255;
-                    out[x]=0xFF000000|(((cr*3+ar)>>2)<<16)|(((cg*3+ag)>>2)<<8)|((cb*3+ab)>>2);
-                }
-            }
-        }
 
         ANativeWindow_unlockAndPost(emulatorWindow);
     }
@@ -610,6 +600,13 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         lastH = 0;
     }
 
+    // EGL se crea en el mismo hilo que ejecutará retro_run y el callback de vídeo.
+    glesRendererReady = gGlesRenderer.init(emulatorWindow);
+    if (!glesRendererReady) {
+        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
+                            "OpenGL ES no pudo inicializarse; se usará la salida nativa de respaldo");
+    }
+
     audioResetQueue();
     neonEnhancementAvailable.store(false);
     analogModeApplied.store(false, std::memory_order_release);
@@ -619,7 +616,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         lastStatusMsg = "Error al iniciar audio";
         shutdownOpenSL();
         isRunning = false;
-        { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
+        { std::lock_guard<std::mutex> lock(windowMutex); if (glesRendererReady) { gGlesRenderer.shutdown(); glesRendererReady = false; } if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
         env->ReleaseStringUTFChars(saveDir, sDir);
@@ -638,7 +635,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         isRunning = false;
 
         shutdownOpenSL();
-        { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
+        { std::lock_guard<std::mutex> lock(windowMutex); if (glesRendererReady) { gGlesRenderer.shutdown(); glesRendererReady = false; } if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
 
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
@@ -717,7 +714,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         isRunning = false;
         dlclose(handle);
         shutdownOpenSL();
-        { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
+        { std::lock_guard<std::mutex> lock(windowMutex); if (glesRendererReady) { gGlesRenderer.shutdown(); glesRendererReady = false; } if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
         env->ReleaseStringUTFChars(romPath, rom);
         env->ReleaseStringUTFChars(coreLibPath, corePath);
         env->ReleaseStringUTFChars(saveDir, sDir);
@@ -879,7 +876,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     isRunning = false;
     analogModeApplied.store(false, std::memory_order_release);
     fnSetDevice = nullptr;
-    { std::lock_guard<std::mutex> lock(windowMutex); if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
+    { std::lock_guard<std::mutex> lock(windowMutex); if (glesRendererReady) { gGlesRenderer.shutdown(); glesRendererReady = false; } if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
 
     if (retro_deinit) {
         retro_deinit();
