@@ -11,7 +11,7 @@
 
 // Cola SPSC: el hilo del core escribe y el callback de OpenSL ES consume.
 // Las muestras estéreo se almacenan intercaladas: L, R, L, R...
-static constexpr uint32_t AUDIO_RING_CAPACITY = 16384; // muestras int16_t (8192 frames)
+static constexpr uint32_t AUDIO_RING_CAPACITY = 32768; // muestras int16_t (16384 frames)
 static constexpr uint32_t AUDIO_RING_MASK = AUDIO_RING_CAPACITY - 1;
 static_assert((AUDIO_RING_CAPACITY & AUDIO_RING_MASK) == 0,
               "AUDIO_RING_CAPACITY debe ser potencia de dos");
@@ -30,10 +30,12 @@ static SLObjectItf slPlayerObj = nullptr;
 static SLPlayItf slPlayer = nullptr;
 static SLAndroidSimpleBufferQueueItf slBufferQueue = nullptr;
 
-// 512 frames estéreo por buffer: ~11,6 ms a 44,1 kHz.
-// Tres buffers mantienen margen ante la planificación de Android.
-static constexpr size_t AUDIO_CHUNK_SAMPLES = 1024;
-static constexpr int AUDIO_BUFFER_COUNT = 3;
+// 768 frames estéreo por buffer: ~17,4 ms a 44,1 kHz.
+// Cuatro buffers ofrecen más margen ante picos breves de carga del emulador.
+// La cola mayor suaviza jitter temporal, pero no puede compensar una CPU
+// que no consiga ejecutar el core a velocidad real de forma sostenida.
+static constexpr size_t AUDIO_CHUNK_SAMPLES = 1536;
+static constexpr int AUDIO_BUFFER_COUNT = 4;
 static int16_t playbackBuf[AUDIO_BUFFER_COUNT][AUDIO_CHUNK_SAMPLES] = {};
 static int currentBufIdx = 0;
 static int16_t lastL = 0;
