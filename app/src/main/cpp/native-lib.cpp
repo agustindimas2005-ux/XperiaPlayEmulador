@@ -465,18 +465,10 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_getAnalogMode(
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setExternalShader(
-    JNIEnv* env, jobject, jstring path
+    JNIEnv*, jobject, jstring
 ) {
-    std::string value;
-    if (path) {
-        const char* chars = env->GetStringUTFChars(path, nullptr);
-        if (chars) {
-            value = chars;
-            env->ReleaseStringUTFChars(path, chars);
-        }
-    }
-    std::lock_guard<std::mutex> lock(shaderPathMutex);
-    requestedShaderPath = value;
+    // El renderizador externo se desactivó temporalmente para restaurar
+    // la ruta nativa de video y evitar alteraciones de color.
 }
 
 // ---------------------------------------------------------
