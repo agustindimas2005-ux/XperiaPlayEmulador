@@ -199,7 +199,7 @@ object InGameMenu {
                             Toast.makeText(
                                 activity,
                                 if (enhancedResolutionOn) {
-                                    "Resolución mejorada 2X activada. El plugin gráfico se actualizará ahora."
+                                    "Resolución interna 2X activada. Mejora principalmente los polígonos 3D; fondos, textos y elementos 2D pueden cambiar muy poco."
                                 } else {
                                     "Resolución mejorada 2X desactivada."
                                 },
