@@ -85,7 +85,7 @@ static inline void audioRefreshEq() {
     }
     audioEqAppliedGeneration = generation;
 }
-static inline float audioProcessChannel(float input, bool right) {
+static inline float audioProcessEqChannel(float input, bool right) {
     float x = input;
     for (int i=0; i<5; ++i) {
         AudioBiquad& f = audioEq[i];
@@ -96,24 +96,27 @@ static inline float audioProcessChannel(float input, bool right) {
         z2 = f.b2*x - f.a2*y;
         x = y;
     }
+    return x;
+}
+static inline void audioProcessFrame(int16_t left, int16_t right, int16_t& outL, int16_t& outR) {
+    float l = audioProcessEqChannel(static_cast<float>(left) / 32768.0f, false);
+    float r = audioProcessEqChannel(static_cast<float>(right) / 32768.0f, true);
     if (audioLimiterEnabled.load(std::memory_order_relaxed)) {
-        const float peak = std::fabs(x);
+        const float peak = std::max(std::fabs(l), std::fabs(r));
         const float target = peak > 0.82f ? 0.82f + (peak-0.82f)*0.20f : 1.0f;
         const float coeff = target < audioLimiterGain ? 0.35f : 0.008f;
         audioLimiterGain += (target-audioLimiterGain)*coeff;
-        x *= audioLimiterGain;
-        x = std::max(-0.97f, std::min(0.97f, x));
+        l *= audioLimiterGain;
+        r *= audioLimiterGain;
+        l = std::max(-0.97f, std::min(0.97f, l));
+        r = std::max(-0.97f, std::min(0.97f, r));
     } else {
-        x = std::max(-1.0f, std::min(1.0f, x));
+        l = std::max(-1.0f, std::min(1.0f, l));
+        r = std::max(-1.0f, std::min(1.0f, r));
     }
-    return x;
+    outL = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, l*32768.0f)));
+    outR = static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, r*32768.0f)));
 }
-static inline int16_t audioProcessSample(int16_t sample, bool right) {
-    const float x = static_cast<float>(sample) / 32768.0f;
-    const float y = audioProcessChannel(x, right);
-    return static_cast<int16_t>(std::max(-32768.0f, std::min(32767.0f, y*32768.0f)));
-}
-
 
 static inline uint32_t audioQueuedSamples() {
     const uint32_t write = audioWriteIndex.load(std::memory_order_acquire);
@@ -166,8 +169,10 @@ static inline size_t audioPushSamples(const int16_t* data, size_t frames) {
 
     audioRefreshEq();
     for (size_t i = 0; i < requiredSamples; i += 2) {
-        audioRingBuffer[(write + static_cast<uint32_t>(i)) & AUDIO_RING_MASK] = audioProcessSample(data[i], false);
-        audioRingBuffer[(write + static_cast<uint32_t>(i + 1)) & AUDIO_RING_MASK] = audioProcessSample(data[i + 1], true);
+        int16_t l, r;
+        audioProcessFrame(data[i], data[i + 1], l, r);
+        audioRingBuffer[(write + static_cast<uint32_t>(i)) & AUDIO_RING_MASK] = l;
+        audioRingBuffer[(write + static_cast<uint32_t>(i + 1)) & AUDIO_RING_MASK] = r;
     }
 
     audioWriteIndex.store(write + static_cast<uint32_t>(requiredSamples),
@@ -186,8 +191,10 @@ static inline void audioPushSample(int16_t left, int16_t right) {
     }
 
     audioRefreshEq();
-    audioRingBuffer[write & AUDIO_RING_MASK] = audioProcessSample(left, false);
-    audioRingBuffer[(write + 1) & AUDIO_RING_MASK] = audioProcessSample(right, true);
+    int16_t processedL, processedR;
+    audioProcessFrame(left, right, processedL, processedR);
+    audioRingBuffer[write & AUDIO_RING_MASK] = processedL;
+    audioRingBuffer[(write + 1) & AUDIO_RING_MASK] = processedR;
     audioWriteIndex.store(write + 2, std::memory_order_release);
 }
 
