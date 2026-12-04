@@ -75,7 +75,16 @@ typedef int16_t (*retro_input_state_t)(
 
 static ANativeWindow* emulatorWindow = nullptr;
 static std::mutex windowMutex;
-static EGLDisplay eglDisplay = EGL_NO_DISPLAY;\nstatic EGLSurface eglSurface = EGL_NO_SURFACE;\nstatic EGLContext eglContext = EGL_NO_CONTEXT;\nstatic GLuint glProgram = 0;\nstatic GLuint glTexture = 0;\nstatic std::mutex shaderPathMutex;\nstatic std::string requestedShaderPath;\nstatic std::string activeShaderPath;\nstatic std::atomic<bool> controllerChangePending{true};\n
+static EGLDisplay eglDisplay = EGL_NO_DISPLAY;
+static EGLSurface eglSurface = EGL_NO_SURFACE;
+static EGLContext eglContext = EGL_NO_CONTEXT;
+static GLuint glProgram = 0;
+static GLuint glTexture = 0;
+static std::mutex shaderPathMutex;
+static std::string requestedShaderPath;
+static std::string activeShaderPath;
+static std::atomic<bool> controllerChangePending{true};
+
 static std::atomic<bool> isRunning(false);
 static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> activeAnalogMode(true);
