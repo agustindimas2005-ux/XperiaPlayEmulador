@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
+        setEnhancedResolution(enhancedResolutionEnabled)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
@@ -426,11 +427,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         setAnalogMode(analogEnabled)
         setRGB32Output(rgb32Enabled)
-        // Aplicar el valor guardado cuando el core consulte sus variables.
-        // El setter solo actúa si el core confirma que tiene GPU NEON.
-        if (isEnhancedResolutionAvailable()) {
-            setEnhancedResolution(enhancedResolutionEnabled)
-        }
 
         Thread(
             null,
