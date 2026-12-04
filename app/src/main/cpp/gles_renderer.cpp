@@ -7,6 +7,10 @@
 #define LOG_TAG "XperiaGLES"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
+#ifndef GL_BGRA_EXT
+#define GL_BGRA_EXT 0x80E1
+#endif
+
 GlesRenderer gGlesRenderer;
 
 static const char* VERTEX_SHADER = R"(
@@ -198,6 +202,10 @@ bool GlesRenderer::init(ANativeWindow* window) {
         return false;
     }
 
+    const char* glExtensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+    bgraUploadSupported_ = glExtensions &&
+        std::strstr(glExtensions, "GL_EXT_texture_format_BGRA8888") != nullptr;
+
     if (!createProgram()) {
         shutdown();
         return false;
@@ -267,17 +275,26 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     if (eglGetCurrentContext() != context_ &&
         eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE) return false;
 
-    if (!convertFrame(data, width, height, pitch, pixelFormat)) return false;
+    // Cuando el core entrega XRGB8888 y la GPU admite BGRA, subir el buffer
+    // directamente evita convertir cada píxel en la CPU y copiarlo a rgba_.
+    // Si la extensión o el pitch no coinciden, conservar la ruta compatible.
+    const bool directBgra = pixelFormat == 1 && bgraUploadSupported_ &&
+                            pitch == static_cast<size_t>(width) * 4;
+    if (!directBgra && !convertFrame(data, width, height, pitch, pixelFormat))
+        return false;
+
+    const GLenum uploadFormat = directBgra ? GL_BGRA_EXT : GL_RGBA;
+    const void* uploadData = directBgra ? data : static_cast<const void*>(rgba_.data());
 
     glBindTexture(GL_TEXTURE_2D, texture_);
     if (textureWidth_ != width || textureHeight_ != height) {
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, static_cast<GLsizei>(width),
-                     static_cast<GLsizei>(height), 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba_.data());
+                     static_cast<GLsizei>(height), 0, uploadFormat, GL_UNSIGNED_BYTE, uploadData);
         textureWidth_ = width;
         textureHeight_ = height;
     } else {
         glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, static_cast<GLsizei>(width),
-                        static_cast<GLsizei>(height), GL_RGBA, GL_UNSIGNED_BYTE, rgba_.data());
+                        static_cast<GLsizei>(height), uploadFormat, GL_UNSIGNED_BYTE, uploadData);
     }
 
     eglQuerySurface(display_, surface_, EGL_WIDTH, &surfaceWidth_);
@@ -343,4 +360,5 @@ void GlesRenderer::shutdown() {
     textureWidth_ = textureHeight_ = 0;
     surfaceWidth_ = surfaceHeight_ = 0;
     rgba_.clear();
+    bgraUploadSupported_ = false;
 }
