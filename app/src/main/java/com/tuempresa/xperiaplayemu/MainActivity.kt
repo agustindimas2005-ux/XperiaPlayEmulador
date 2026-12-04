@@ -100,7 +100,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
         setEnhancedResolution(enhancedResolutionEnabled)
-        setExternalShader(selectedShaderPath)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
@@ -202,14 +201,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 onQuickSave = { requestQuickState(1) },
                 onQuickLoad = { requestQuickState(2) },
                 onRestartGame = { confirmRestartGame() },
-                currentShaderPath = selectedShaderPath,
-                onShaderSelected = { path ->
-                    selectedShaderPath = path
-                    setExternalShader(path)
-                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
-                        .edit().putString("ps1_shader_path", path).apply()
-                    val label = if (path == null) "Shader desactivado" else "Shader seleccionado: " + File(path).name
-                    Toast.makeText(this, label, Toast.LENGTH_LONG).show()
+                currentShaderPath = null,
+                onShaderSelected = { _ ->
+                    Toast.makeText(
+                        this,
+                        "Los shaders externos están temporalmente desactivados mientras se restaura el renderizado original. No se aplicó ningún shader.",
+                        Toast.LENGTH_LONG
+                    ).show()
                 },
 
                 onHideBars = {
