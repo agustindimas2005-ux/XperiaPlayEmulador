@@ -34,6 +34,8 @@ object InGameMenu {
         onQuickSave: () -> Unit,
         onQuickLoad: () -> Unit,
         onRestartGame: () -> Unit,
+        currentShaderPath: String?,
+        onShaderSelected: (String?) -> Unit,
         onHideBars: () -> Unit
     ) {
         val prefs = activity.getSharedPreferences(
@@ -84,7 +86,8 @@ object InGameMenu {
             "🔄 Restablecer Controles por Defecto",
             "💾 Guardar Estado Rápido",
             "📂 Cargar Estado Rápido",
-            "🔁 Reiniciar Juego"
+            "🔁 Reiniciar Juego",
+            "🎨 Shaders Externos"
         )
 
         val dialog = AlertDialog.Builder(activity)
@@ -224,6 +227,8 @@ object InGameMenu {
                     8 -> onQuickLoad()
 
                     9 -> onRestartGame()
+
+                    10 -> ShaderManager.showPicker(activity, currentShaderPath, onShaderSelected)
                 }
 
                 onHideBars()
