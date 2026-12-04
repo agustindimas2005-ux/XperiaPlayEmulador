@@ -339,8 +339,8 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
-    const float sourceAspect = aspectMode == 0 ? (4.0f / 3.0f) : (aspectMode == 1 ? (16.0f / 9.0f) : targetAspect);
     const float targetAspect = static_cast<float>(surfaceWidth_) / static_cast<float>(surfaceHeight_);
+    const float sourceAspect = aspectMode == 0 ? (4.0f / 3.0f) : (aspectMode == 1 ? (16.0f / 9.0f) : targetAspect);
     float halfW = 1.0f, halfH = 1.0f;
     if (aspectMode != 2) {
         if (targetAspect > sourceAspect) halfW = sourceAspect / targetAspect;
