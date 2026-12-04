@@ -31,6 +31,8 @@ object InGameMenu {
         onRgb32Changed: (Boolean) -> Unit,
         enhancedResolutionAvailable: Boolean,
         onEnhancedResolutionChanged: (Boolean) -> Unit,
+        initialFxaaEnabled: Boolean,
+        onFxaaChanged: (Boolean) -> Unit,
         onQuickSave: () -> Unit,
         onQuickLoad: () -> Unit,
         onRestartGame: () -> Unit,
@@ -46,6 +48,7 @@ object InGameMenu {
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
         var rgb32On = prefs.getBoolean("ps1_rgb32", true)
         var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
+        var fxaaOn = initialFxaaEnabled
 
         val options = arrayOf(
             if (analogOn) {
@@ -79,6 +82,8 @@ object InGameMenu {
             } else {
                 "✨ Resolución Mejorada 2X: DESACTIVADA"
             },
+
+            if (fxaaOn) "✨ FXAA Suavizado de Bordes: ACTIVADO" else "✨ FXAA Suavizado de Bordes: DESACTIVADO",
 
             "📐 Editar Posición y Tamaño de Controles",
             "🔄 Restablecer Controles por Defecto",
@@ -209,21 +214,28 @@ object InGameMenu {
                     }
 
                     5 -> {
-                        gamepadView.startEditMode()
+                        fxaaOn = !fxaaOn
+                        prefs.edit().putBoolean("ps1_fxaa", fxaaOn).apply()
+                        onFxaaChanged(fxaaOn)
+                        Toast.makeText(activity, if (fxaaOn) "FXAA ligero activado." else "FXAA desactivado.", Toast.LENGTH_SHORT).show()
                     }
 
                     6 -> {
+                        gamepadView.startEditMode()
+                    }
+
+                    7 -> {
                         gamepadView.resetToDefaultPositions(
                             loadSaved = false
                         )
                         gamepadView.saveLayout()
                     }
 
-                    7 -> onQuickSave()
+                    8 -> onQuickSave()
 
-                    8 -> onQuickLoad()
+                    9 -> onQuickLoad()
 
-                    9 -> onRestartGame()
+                    10 -> onRestartGame()
 
                 }
 
