@@ -284,7 +284,8 @@ static void core_video_refresh(
                             "OpenGL ES falló; se activa la salida nativa de respaldo");
         gGlesRenderer.shutdown();
         glesRendererReady = false;
-        fxaaEnabled.store(false, std::memory_order_relaxed);
+        // No borrar la preferencia del usuario: si la salida GPU falla,
+        // usar respaldo nativo sin cambiar el ajuste FXAA guardado.
     }
 
     if (width != lastW || height != lastH) {
