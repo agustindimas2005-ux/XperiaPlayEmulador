@@ -82,6 +82,7 @@ static std::atomic<bool> analogModeApplied(false);
 static std::atomic<bool> rgb32OutputEnabled(true);
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
+static std::atomic<bool> fxaaEnabled(false);
 static std::atomic<bool> varUpdated(true);
 
 static int16_t joypadState[16] = {0};
@@ -370,6 +371,36 @@ static void core_video_refresh(
             }
         }
 
+
+        // FXAA ligero de 5 muestras: sin asignaciones por fotograma.
+        if (fxaaEnabled.load(std::memory_order_relaxed) && copyW > 2 && copyH > 2) {
+            const size_t count = static_cast<size_t>(buffer.stride) * copyH;
+            static std::vector<uint32_t> source;
+            if (source.size() < count) source.resize(count);
+            std::memcpy(source.data(), dst, count * sizeof(uint32_t));
+            auto lum = [](uint32_t p) -> int {
+                return ((((p >> 16) & 255) * 3) + (((p >> 8) & 255) * 6) + (p & 255)) / 10;
+            };
+            for (unsigned y = 1; y + 1 < copyH; ++y) {
+                uint32_t* out = dst + static_cast<size_t>(y) * buffer.stride;
+                const uint32_t* row = source.data() + static_cast<size_t>(y) * buffer.stride;
+                const uint32_t* up = row - buffer.stride;
+                const uint32_t* down = row + buffer.stride;
+                for (unsigned x = 1; x + 1 < copyW; ++x) {
+                    const uint32_t c=row[x], l=row[x-1], r=row[x+1], u=up[x], d=down[x];
+                    const int lc=lum(c), ll=lum(l), lr=lum(r), lu=lum(u), ld=lum(d);
+                    const int hi=std::max(lc,std::max(std::max(ll,lr),std::max(lu,ld)));
+                    const int lo=std::min(lc,std::min(std::min(ll,lr),std::min(lu,ld)));
+                    if (hi-lo < std::max(12,hi>>3)) continue;
+                    const unsigned ar=((((l>>16)&255)+((r>>16)&255)+((u>>16)&255)+((d>>16)&255))>>2);
+                    const unsigned ag=((((l>>8)&255)+((r>>8)&255)+((u>>8)&255)+((d>>8)&255))>>2);
+                    const unsigned ab=((l&255)+(r&255)+(u&255)+(d&255))>>2;
+                    const unsigned cr=(c>>16)&255, cg=(c>>8)&255, cb=c&255;
+                    out[x]=0xFF000000|(((cr*3+ar)>>2)<<16)|(((cg*3+ag)>>2)<<8)|((cb*3+ab)>>2);
+                }
+            }
+        }
+
         ANativeWindow_unlockAndPost(emulatorWindow);
     }
 }
@@ -483,6 +514,12 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
     // soporta NEON, leerá el valor durante retro_load_game().
     neonEnhancementEnabled.store(enabled == JNI_TRUE);
     varUpdated.store(true);
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setFxaaEnabled(JNIEnv*, jobject, jboolean enabled) {
+    fxaaEnabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
 }
 
 // ---------------------------------------------------------
