@@ -29,6 +29,8 @@ object InGameMenu {
         onAnalogChanged: (Boolean) -> Boolean,
         onVibrateChanged: (Boolean) -> Unit,
         onRgb32Changed: (Boolean) -> Unit,
+        initialFxaaEnabled: Boolean,
+        onFxaaChanged: (Boolean) -> Unit,
         enhancedResolutionAvailable: Boolean,
         onEnhancedResolutionChanged: (Boolean) -> Unit,
         onQuickSave: () -> Unit,
@@ -46,6 +48,7 @@ object InGameMenu {
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
         var rgb32On = prefs.getBoolean("ps1_rgb32", true)
         var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
+        var fxaaOn = initialFxaaEnabled
 
         val options = arrayOf(
             if (analogOn) {
@@ -78,6 +81,12 @@ object InGameMenu {
                 "✨ Resolución Mejorada 2X: ACTIVADA"
             } else {
                 "✨ Resolución Mejorada 2X: DESACTIVADA"
+            },
+
+            if (fxaaOn) {
+                "🪄 FXAA (Suavizado de Bordes): ENCENDIDO"
+            } else {
+                "🪄 FXAA (Suavizado de Bordes): APAGADO"
             },
 
             "📐 Editar Posición y Tamaño de Controles",
@@ -209,21 +218,32 @@ object InGameMenu {
                     }
 
                     5 -> {
-                        gamepadView.startEditMode()
+                        fxaaOn = !fxaaOn
+                        prefs.edit().putBoolean("ps1_fxaa", fxaaOn).apply()
+                        onFxaaChanged(fxaaOn)
+                        Toast.makeText(
+                            activity,
+                            if (fxaaOn) "FXAA por software activado." else "FXAA por software desactivado.",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
 
                     6 -> {
+                        gamepadView.startEditMode()
+                    }
+
+                    7 -> {
                         gamepadView.resetToDefaultPositions(
                             loadSaved = false
                         )
                         gamepadView.saveLayout()
                     }
 
-                    7 -> onQuickSave()
+                    8 -> onQuickSave()
 
-                    8 -> onQuickLoad()
+                    9 -> onQuickLoad()
 
-                    9 -> onRestartGame()
+                    10 -> onRestartGame()
 
                 }
 
