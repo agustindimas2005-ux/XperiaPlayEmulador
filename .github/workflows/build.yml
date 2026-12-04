@@ -2,7 +2,7 @@ name: Compilar APK Xperia Play Emu
 
 on:
   push:
-    branches: [ "main", "x2-texture-fixup-fxaa" ]
+    branches: [ "main", "x2-texture-fixup-fxaa", "fxaa-gles-renderer" ]
   workflow_dispatch:
 
 jobs:
