@@ -28,6 +28,9 @@ object InGameMenu {
         onAnalogChanged: (Boolean) -> Unit,
         onVibrateChanged: (Boolean) -> Unit,
         onRgb32Changed: (Boolean) -> Unit,
+        onQuickSave: () -> Unit,
+        onQuickLoad: () -> Unit,
+        onRestartGame: () -> Unit,
         onHideBars: () -> Unit
     ) {
         val prefs = activity.getSharedPreferences(
@@ -66,7 +69,10 @@ object InGameMenu {
             },
 
             "📐 Editar Posición y Tamaño de Controles",
-            "🔄 Restablecer Controles por Defecto"
+            "🔄 Restablecer Controles por Defecto",
+            "💾 Guardar Estado Rápido",
+            "📂 Cargar Estado Rápido",
+            "🔁 Reiniciar Juego"
         )
 
         val dialog = AlertDialog.Builder(activity)
@@ -174,6 +180,12 @@ object InGameMenu {
                         )
                         gamepadView.saveLayout()
                     }
+
+                    6 -> onQuickSave()
+
+                    7 -> onQuickLoad()
+
+                    8 -> onRestartGame()
                 }
 
                 onHideBars()
