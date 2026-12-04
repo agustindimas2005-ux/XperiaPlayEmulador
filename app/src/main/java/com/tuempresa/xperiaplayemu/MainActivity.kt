@@ -92,7 +92,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         )
 
         vibrateEnabled = prefs.getBoolean("vibrate", false)
-        analogEnabled = prefs.getBoolean("ps1_analog", true)
+
+        // Migración única: iniciar el modo DualShock analógico apagado.
+        // Después de esta primera ejecución, se conserva lo que el usuario elija.
+        if (!prefs.getBoolean("ps1_analog_default_off_v1", false)) {
+            prefs.edit()
+                .putBoolean("ps1_analog", false)
+                .putBoolean("ps1_analog_default_off_v1", true)
+                .apply()
+        }
+        analogEnabled = prefs.getBoolean("ps1_analog", false)
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", false)
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
         selectedShaderPath = prefs.getString("ps1_shader_path", null)
