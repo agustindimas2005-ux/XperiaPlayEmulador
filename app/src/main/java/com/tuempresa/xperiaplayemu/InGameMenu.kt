@@ -7,6 +7,11 @@ import android.content.Context
 import android.os.Build
 import android.view.WindowManager
 import android.widget.Toast
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.SeekBar
+import android.widget.CheckBox
+import android.widget.ScrollView
 
 object InGameMenu {
 
@@ -34,6 +39,10 @@ object InGameMenu {
         initialShaderFlags: Int,
         initialAspectRatio: Int,
         onAspectRatioChanged: (Int) -> Unit,
+        initialAudioEqGains: FloatArray,
+        initialLimiterEnabled: Boolean,
+        onAudioEqChanged: (Int, Float) -> Unit,
+        onLimiterChanged: (Boolean) -> Unit,
         onShaderFlagsChanged: (Int) -> Unit,
         onQuickSave: () -> Unit,
         onQuickLoad: () -> Unit,
@@ -88,6 +97,7 @@ object InGameMenu {
 
             "📐 Relación de aspecto: " + arrayOf("4:3 Original PS1", "16:9 Panorámica", "Pantalla completa")[aspectRatio],
             "🎨 Shaders y Filtros Gráficos",
+            "🔊 Audio y Ecualización",
             "📐 Editar Posición y Tamaño de Controles",
             "💾 Guardar Estado Rápido",
             "📂 Cargar Estado Rápido",
@@ -264,13 +274,60 @@ object InGameMenu {
                             .show()
                     }
 
-                    7 -> gamepadView.startEditMode()
+                    7 -> {
+                        val labels = arrayOf("Graves — 100 Hz", "Medios bajos — 400 Hz", "Medios — 1 kHz", "Medios altos — 4 kHz", "Agudos — 10 kHz")
+                        val values = initialAudioEqGains.copyOf(5)
+                        val root = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(24, 12, 24, 4)
+                        }
+                        val scroll = ScrollView(activity).apply { addView(root) }
+                        val limiter = CheckBox(activity).apply {
+                            text = "Limitador suave de picos (recomendado)"
+                            isChecked = initialLimiterEnabled
+                        }
+                        root.addView(limiter)
+                        val bars = ArrayList<SeekBar>()
+                        for (i in labels.indices) {
+                            root.addView(TextView(activity).apply { text = labels[i] })
+                            val value = TextView(activity).apply { text = "%+.0f dB".format(values[i]) }
+                            val bar = SeekBar(activity).apply {
+                                max = 24
+                                progress = (values[i].coerceIn(-12f, 12f) + 12f).toInt()
+                            }
+                            bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                                    value.text = "%+d dB".format(progress - 12)
+                                }
+                                override fun onStartTrackingTouch(seekBar: SeekBar?) {}
+                                override fun onStopTrackingTouch(seekBar: SeekBar?) {}
+                            })
+                            root.addView(value)
+                            root.addView(bar)
+                            bars.add(bar)
+                        }
+                        AlertDialog.Builder(activity)
+                            .setTitle("Audio y ecualización")
+                            .setView(scroll)
+                            .setPositiveButton("Aplicar") { _, _ ->
+                                bars.forEachIndexed { index, bar ->
+                                    onAudioEqChanged(index, (bar.progress - 12).toFloat())
+                                }
+                                onLimiterChanged(limiter.isChecked)
+                                Toast.makeText(activity, "Ajustes de audio aplicados.", Toast.LENGTH_SHORT).show()
+                                onHideBars()
+                            }
+                            .setNegativeButton("Cancelar") { _, _ -> onHideBars() }
+                            .show()
+                    }
 
-                    8 -> onQuickSave()
+                    8 -> gamepadView.startEditMode()
 
-                    9 -> onQuickLoad()
+                    9 -> onQuickSave()
 
-                    10 -> onRestartGame()
+                    10 -> onQuickLoad()
+
+                    11 -> onRestartGame()
 
                 }
 
