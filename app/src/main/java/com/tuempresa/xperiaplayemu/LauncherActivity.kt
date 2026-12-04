@@ -89,7 +89,28 @@ class LauncherActivity : AppCompatActivity() {
         }
     }
 
-    override fun onResume() {\n        super.onResume()\n        if (hasStoragePermission()) ShaderManager.ensureFolders()\n    }\n\n    private fun savePaths(prefs: android.content.SharedPreferences) {
+    override fun onResume() {
+        super.onResume()
+        if (hasStoragePermission()) {
+            val prefs = getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+            if (!ShaderManager.shaderFolder.exists() && !prefs.getBoolean("shader_folder_notice_shown", false)) {
+                prefs.edit().putBoolean("shader_folder_notice_shown", true).apply()
+                AlertDialog.Builder(this)
+                    .setTitle("Carpeta de Xperia Play Emu")
+                    .setMessage("La aplicación va a crear esta carpeta en la raíz del almacenamiento interno:\n\nXperia Play/Shaders\n\nAquí podrás colocar tus shaders compatibles. No se utilizará Android/data.")
+                    .setPositiveButton("Crear carpeta") { _, _ ->
+                        val ok = ShaderManager.ensureFolders()
+                        Toast.makeText(this, if (ok) "Carpeta Xperia Play/Shaders creada" else "No se pudo crear la carpeta", Toast.LENGTH_LONG).show()
+                    }
+                    .setNegativeButton("Más tarde", null)
+                    .show()
+            } else {
+                ShaderManager.ensureFolders()
+            }
+        }
+    }
+
+    private fun savePaths(prefs: android.content.SharedPreferences) {
         prefs.edit()
             .putString("bios_path", selectedBiosPath)
             .putString("system_path", selectedSystemPath)
