@@ -32,6 +32,8 @@ object InGameMenu {
         enhancedResolutionAvailable: Boolean,
         onEnhancedResolutionChanged: (Boolean) -> Unit,
         initialShaderFlags: Int,
+        initialAspectRatio: Int,
+        onAspectRatioChanged: (Int) -> Unit,
         onShaderFlagsChanged: (Int) -> Unit,
         onQuickSave: () -> Unit,
         onQuickLoad: () -> Unit,
@@ -49,6 +51,7 @@ object InGameMenu {
         var rgb32On = prefs.getBoolean("ps1_rgb32", true)
         var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
         var shaderFlags = initialShaderFlags
+        var aspectRatio = initialAspectRatio.coerceIn(0, 2)
 
         val options = arrayOf(
             if (analogOn) {
@@ -83,6 +86,7 @@ object InGameMenu {
                 "✨ Resolución Mejorada 2X: DESACTIVADA"
             },
 
+            "📐 Relación de aspecto: " + arrayOf("4:3 Original PS1", "16:9 Panorámica", "Pantalla completa")[aspectRatio],
             "🎨 Shaders y Filtros Gráficos",
             "📐 Editar Posición y Tamaño de Controles",
             "💾 Guardar Estado Rápido",
@@ -212,8 +216,36 @@ object InGameMenu {
                     }
 
                     5 -> {
-                        val names = arrayOf("FXAA — Suavizado de bordes", "CRT Scanlines — Líneas de pantalla", "CRT RGB Mask — Fósforos RGB", "CRT Curvature — Curvatura de pantalla")
-                        val bits = intArrayOf(1, 2, 4, 8)
+                        val ratios = arrayOf("4:3 — Original PS1 (predeterminada)", "16:9 — Panorámica", "Pantalla completa — Ocupar toda la pantalla")
+                        AlertDialog.Builder(activity)
+                            .setTitle("Relación de aspecto")
+                            .setSingleChoiceItems(ratios, aspectRatio) { dialog, selected ->
+                                aspectRatio = selected
+                                onAspectRatioChanged(selected)
+                                Toast.makeText(activity, "Relación de aspecto: " + ratios[selected], Toast.LENGTH_SHORT).show()
+                                dialog.dismiss()
+                                onHideBars()
+                            }
+                            .setNegativeButton("Cancelar") { dialog, _ -> dialog.dismiss(); onHideBars() }
+                            .show()
+                    }
+
+                    6 -> {
+                        val names = arrayOf(
+                            "FXAA — Suavizado de bordes",
+                            "CRT Scanlines — Líneas horizontales",
+                            "CRT RGB Mask — Fósforos RGB",
+                            "CRT Curvature — Curvatura sutil",
+                            "CRT Aperture Grille — Rejilla vertical",
+                            "Sony Trinitron cálido — Fósforo cálido",
+                            "Sony Trinitron frío — Fósforo frío",
+                            "Definición — Nitidez moderada",
+                            "Saturación — Colores intensos",
+                            "Niebla — Atmósfera de terror",
+                            "CRT PVM — Monitor profesional",
+                            "CRT Sony 2000 — Rejilla clásica"
+                        )
+                        val bits = intArrayOf(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048)
                         val checked = BooleanArray(bits.size) { (shaderFlags and bits[it]) != 0 }
                         var pendingFlags = shaderFlags
                         AlertDialog.Builder(activity)
@@ -232,13 +264,13 @@ object InGameMenu {
                             .show()
                     }
 
-                    6 -> gamepadView.startEditMode()
+                    7 -> gamepadView.startEditMode()
 
-                    7 -> onQuickSave()
+                    8 -> onQuickSave()
 
-                    8 -> onQuickLoad()
+                    9 -> onQuickLoad()
 
-                    9 -> onRestartGame()
+                    10 -> onRestartGame()
 
                 }
 
