@@ -679,6 +679,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
         env->ReleaseStringUTFChars(saveDir, sDir);
         return;
     }
+    activeShaderPath = "__renderer_reinitialized__";
     neonEnhancementAvailable.store(false);
     analogModeApplied.store(false, std::memory_order_release);
     isRunning = true;
