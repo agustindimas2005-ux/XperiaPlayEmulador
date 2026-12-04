@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setRGB32Output(enabled: Boolean)
     external fun isEnhancedResolutionAvailable(): Boolean
     external fun setEnhancedResolution(enabled: Boolean)
+    external fun setFxaaEnabled(enabled: Boolean)
     external fun sendKeyEvent(keyCode: Int, isPressed: Boolean)
     external fun sendTouchpadEvent(
         padId: Int,
@@ -70,6 +71,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var analogEnabled = true
     private var rgb32Enabled = false
     private var enhancedResolutionEnabled = false
+    private var fxaaEnabled = false
 
     private var emuMode = "PS1"
     private var biosPath = ""
@@ -111,10 +113,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
         enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
+        fxaaEnabled = prefs.getBoolean("ps1_fxaa", false)
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
         setEnhancedResolution(enhancedResolutionEnabled)
+        setFxaaEnabled(fxaaEnabled)
         // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
@@ -204,6 +208,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 },
 
                 enhancedResolutionAvailable = isEnhancedResolutionAvailable(),
+                initialFxaaEnabled = fxaaEnabled,
+                onFxaaChanged = {
+                    fxaaEnabled = it
+                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE).edit().putBoolean("ps1_fxaa", it).apply()
+                    setFxaaEnabled(it)
+                },
                 onEnhancedResolutionChanged = {
                     enhancedResolutionEnabled = it
                     getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
