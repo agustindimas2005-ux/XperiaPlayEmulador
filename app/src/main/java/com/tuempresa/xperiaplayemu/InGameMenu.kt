@@ -34,8 +34,6 @@ object InGameMenu {
         onQuickSave: () -> Unit,
         onQuickLoad: () -> Unit,
         onRestartGame: () -> Unit,
-        currentShaderPath: String?,
-        onShaderSelected: (String?) -> Unit,
         onHideBars: () -> Unit
     ) {
         val prefs = activity.getSharedPreferences(
@@ -46,7 +44,7 @@ object InGameMenu {
         var analogOn = initialAnalogMode
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
-        var rgb32On = prefs.getBoolean("ps1_rgb32", false)
+        var rgb32On = prefs.getBoolean("ps1_rgb32", true)
         var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
 
         val options = arrayOf(
