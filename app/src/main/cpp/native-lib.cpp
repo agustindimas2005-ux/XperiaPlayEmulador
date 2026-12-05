@@ -347,6 +347,8 @@ static void core_video_refresh(
 
                     uint16_t p = src[x];
 
+                    // WINDOW_FORMAT_RGBA_8888 en little-endian: AABBGGRR.
+                    // RGB565 de Libretro: R está en los 5 bits altos.
                     dstRow[x] =
                         0xFF000000 |
                         (((p & 0x1F) * 255 / 31) << 16) |
@@ -385,6 +387,7 @@ static void core_video_refresh(
 
                     uint16_t p = src[x];
 
+                    // 0RGB1555: R en bits 10-14, G en 5-9 y B en 0-4.
                     dstRow[x] =
                         0xFF000000 |
                         (((p & 0x1F) * 255 / 31) << 16) |
@@ -525,7 +528,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAudioLimiterEnabled(JNIEnv*, jo
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setShaderFlags(JNIEnv*, jobject, jint flags) {
-    shaderFlags.store(static_cast<unsigned>(flags) & 0x0FFFu, std::memory_order_relaxed);
+    shaderFlags.store(static_cast<unsigned>(flags) & 0x3FFFu, std::memory_order_relaxed);
 }
 
 // JNI: relación de aspecto: 0=4:3, 1=16:9, 2=ajustar a pantalla completa.
