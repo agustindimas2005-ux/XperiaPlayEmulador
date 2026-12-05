@@ -34,7 +34,8 @@ object InGameMenu {
         initialAnalogMode: Boolean,
         onAnalogChanged: (Boolean) -> Boolean,
         onVibrateChanged: (Boolean) -> Unit,
-        onRgb32Changed: (Boolean) -> Unit,
+        initialColorDepth: Int,
+        onColorDepthChanged: (Int) -> Unit,
         initialInternalResolutionScale: Int,
         onInternalResolutionScaleChanged: (Int) -> Unit,
         initialShaderFlags: Int,
@@ -58,7 +59,7 @@ object InGameMenu {
         var analogOn = initialAnalogMode
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
-        var rgb32On = prefs.getBoolean("ps1_rgb32", true)
+        var colorDepth = initialColorDepth.let { if (it == 16 || it == 24 || it == 32) it else 24 }
         var internalResolutionScale = initialInternalResolutionScale.coerceIn(1, 5)
         var shaderFlags = initialShaderFlags
         var aspectRatio = initialAspectRatio.coerceIn(0, 2)
@@ -82,11 +83,7 @@ object InGameMenu {
                 "📱 Pantalla Completa (Cubrir Cámara/Notch): NO"
             },
 
-            if (rgb32On) {
-                "🎨 Color verdadero 24-bit (PS1): ENCENDIDO"
-            } else {
-                "🎨 Color verdadero 24-bit (PS1): APAGADO"
-            },
+            "🎨 Ajustes de color: ${colorDepth}-bit",
 
             "✨ Resolución interna: " + (if (internalResolutionScale == 1) "Original (1X)" else "${internalResolutionScale}X"),
 
@@ -163,36 +160,37 @@ object InGameMenu {
                     }
 
                     3 -> {
-                        rgb32On = !rgb32On
-
-                        prefs.edit()
-                            .putBoolean("ps1_rgb32", rgb32On)
-                            .apply()
-
-                        onRgb32Changed(rgb32On)
-
-                        // Mostrar el aviso después de cerrar el menú principal.
-                        activity.window.decorView.post {
-                            if (!activity.isFinishing) {
-                                AlertDialog.Builder(activity)
-                                    .setTitle("Color verdadero 24-bit")
-                                    .setMessage(
-                                        if (rgb32On) {
-                                            "El color verdadero 24-bit ha quedado ACTIVADO.\n\n" +
-                                            "Para aplicar el cambio, cierra este juego " +
-                                            "y vuelve a iniciarlo.\n\n" +
-                                            "La configuración se ha guardado."
-                                        } else {
-                                            "El color verdadero 24-bit ha quedado DESACTIVADO.\n\n" +
-                                            "Para aplicar el cambio, cierra este juego " +
-                                            "y vuelve a iniciarlo.\n\n" +
-                                            "La configuración se ha guardado."
-                                        }
-                                    )
-                                    .setPositiveButton("Entendido", null)
-                                    .show()
+                        val depths = intArrayOf(16, 24, 32)
+                        val labels = arrayOf(
+                            "16-bit — Color PS1 estándar",
+                            "24-bit — True Color (recomendado)",
+                            "32-bit — Salida XRGB8888 (24-bit RGB + relleno)"
+                        )
+                        val selectedIndex = depths.indexOf(colorDepth).coerceAtLeast(0)
+                        AlertDialog.Builder(activity)
+                            .setTitle("Ajustes de color")
+                            .setSingleChoiceItems(labels, selectedIndex) { dialog, selected ->
+                                colorDepth = depths[selected]
+                                prefs.edit().putInt("ps1_color_depth", colorDepth).apply()
+                                onColorDepthChanged(colorDepth)
+                                val note = if (colorDepth == 32) {
+                                    "La salida usa un búfer de 32 bits, con 24 bits RGB útiles. " +
+                                    "La precisión de color visible es equivalente a 24-bit True Color."
+                                } else if (colorDepth == 24) {
+                                    "True Color utiliza 8 bits por canal y puede causar incompatibilidades en algunos juegos."
+                                } else {
+                                    "Se utiliza el color PS1 estándar de 16 bits, conservando el comportamiento de color original."
+                                }
+                                Toast.makeText(
+                                    activity,
+                                    "Modo de color: ${depths[selected]}-bit. Reinicia el juego para aplicar.\n" + note,
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                dialog.dismiss()
+                                onHideBars()
                             }
-                        }
+                            .setNegativeButton("Cancelar") { dialog, _ -> dialog.dismiss(); onHideBars() }
+                            .show()
                     }
 
                     4 -> {
