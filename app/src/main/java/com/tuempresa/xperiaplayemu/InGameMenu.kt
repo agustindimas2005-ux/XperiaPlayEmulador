@@ -58,7 +58,7 @@ object InGameMenu {
         var analogOn = initialAnalogMode
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
-        var rgb32On = prefs.getBoolean("ps1_rgb32", false)
+        var rgb32On = prefs.getBoolean("ps1_rgb32", true)
         var internalResolutionScale = initialInternalResolutionScale.coerceIn(1, 5)
         var shaderFlags = initialShaderFlags
         var aspectRatio = initialAspectRatio.coerceIn(0, 2)
