@@ -235,6 +235,10 @@ static bool core_environment(unsigned cmd, void *data) {
             var->value = "OpenGL";
             return true;
         }
+        if (strcmp(var->key, "swanstation_GPU_TrueColor") == 0) {
+            var->value = rgb32OutputEnabled.load(std::memory_order_relaxed) ? "true" : "false";
+            return true;
+        }
         if (strcmp(var->key, "swanstation_GPU_ResolutionScale") == 0) {
             static thread_local char scaleValue[2];
             const int scale = std::clamp(internalResolutionScale.load(std::memory_order_relaxed), 1, 5);
