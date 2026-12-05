@@ -359,13 +359,93 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     return drawCached(shaderFlags, aspectMode);
 }
 
-bool GlesRenderer::presentHardwareFrame() {
+GLuint GlesRenderer::hardwareFramebuffer(int scale) {
     if (display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT)
+        return 0;
+    if (eglGetCurrentContext() != context_ &&
+        eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE)
+        return 0;
+
+    scale = std::clamp(scale, 1, 5);
+    const unsigned wantedWidth = std::max(2048u, 1024u * static_cast<unsigned>(scale));
+    const unsigned wantedHeight = std::max(1536u, 512u * static_cast<unsigned>(scale));
+    if (hwFramebuffer_ && hwFramebufferScale_ == static_cast<unsigned>(scale))
+        return hwFramebuffer_;
+
+    if (hwFramebuffer_) {
+        glDeleteFramebuffers(1, &hwFramebuffer_);
+        glDeleteTextures(1, &hwColorTexture_);
+        glDeleteRenderbuffers(1, &hwDepthStencil_);
+        hwFramebuffer_ = hwColorTexture_ = hwDepthStencil_ = 0;
+    }
+
+    glGenFramebuffers(1, &hwFramebuffer_);
+    glBindFramebuffer(GL_FRAMEBUFFER, hwFramebuffer_);
+    glGenTextures(1, &hwColorTexture_);
+    glBindTexture(GL_TEXTURE_2D, hwColorTexture_);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, wantedWidth, wantedHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, hwColorTexture_, 0);
+
+    glGenRenderbuffers(1, &hwDepthStencil_);
+    glBindRenderbuffer(GL_RENDERBUFFER, hwDepthStencil_);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, wantedWidth, wantedHeight);
+    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, hwDepthStencil_);
+
+    const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    if (status != GL_FRAMEBUFFER_COMPLETE || glGetError() != GL_NO_ERROR) {
+        LOGE("Libretro hardware FBO incomplete: 0x%x (%ux%u)", status, wantedWidth, wantedHeight);
+        glDeleteFramebuffers(1, &hwFramebuffer_);
+        glDeleteTextures(1, &hwColorTexture_);
+        glDeleteRenderbuffers(1, &hwDepthStencil_);
+        hwFramebuffer_ = hwColorTexture_ = hwDepthStencil_ = 0;
+        return 0;
+    }
+    hwFramebufferWidth_ = wantedWidth;
+    hwFramebufferHeight_ = wantedHeight;
+    hwFramebufferScale_ = static_cast<unsigned>(scale);
+    return hwFramebuffer_;
+}
+
+bool GlesRenderer::presentHardwareFrame(unsigned width, unsigned height,
+                                        unsigned shaderFlags, unsigned aspectMode) {
+    if (display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT ||
+        !hwFramebuffer_ || !width || !height ||
+        width > hwFramebufferWidth_ || height > hwFramebufferHeight_)
         return false;
     if (eglGetCurrentContext() != context_ &&
         eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE)
         return false;
-    return eglSwapBuffers(display_, surface_) == EGL_TRUE;
+
+    glBindFramebuffer(GL_FRAMEBUFFER, hwFramebuffer_);
+    glBindTexture(GL_TEXTURE_2D, texture_);
+    if (textureWidth_ != width || textureHeight_ != height) {
+        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, width, height, 0);
+        textureWidth_ = width;
+        textureHeight_ = height;
+    } else {
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+    }
+    const GLenum copyError = glGetError();
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    if (copyError != GL_NO_ERROR) {
+        LOGE("Libretro hardware framebuffer copy failed: 0x%x", copyError);
+        return false;
+    }
+
+    // SwanStation rendered into our offscreen FBO. Run the existing post-processing
+    // chain on that image, then scale/present it to the Android Surface.
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    return drawCached(shaderFlags, aspectMode);
 }
 
 bool GlesRenderer::redraw(unsigned shaderFlags, unsigned aspectMode) {
@@ -424,6 +504,9 @@ void GlesRenderer::shutdown() {
     if (display_ != EGL_NO_DISPLAY) {
         if (context_ != EGL_NO_CONTEXT && surface_ != EGL_NO_SURFACE)
             eglMakeCurrent(display_, surface_, surface_, context_);
+        if (hwFramebuffer_) glDeleteFramebuffers(1, &hwFramebuffer_);
+        if (hwColorTexture_) glDeleteTextures(1, &hwColorTexture_);
+        if (hwDepthStencil_) glDeleteRenderbuffers(1, &hwDepthStencil_);
         if (texture_) glDeleteTextures(1, &texture_);
         if (program_) glDeleteProgram(program_);
         if (context_ != EGL_NO_CONTEXT) {
@@ -438,6 +521,8 @@ void GlesRenderer::shutdown() {
     context_ = EGL_NO_CONTEXT;
     program_ = 0;
     texture_ = 0;
+    hwFramebuffer_ = hwColorTexture_ = hwDepthStencil_ = 0;
+    hwFramebufferWidth_ = hwFramebufferHeight_ = hwFramebufferScale_ = 0;
     textureWidth_ = textureHeight_ = 0;
     hasFrame_ = false;
     surfaceWidth_ = surfaceHeight_ = 0;
