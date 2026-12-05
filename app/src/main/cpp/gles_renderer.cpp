@@ -217,7 +217,7 @@ bool GlesRenderer::init(ANativeWindow* window) {
     }
 
     const EGLint configAttrs[] = {
-        EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+        EGL_RENDERABLE_TYPE, 0x0040, // EGL_OPENGL_ES3_BIT_KHR
         EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
         EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
         EGL_NONE
@@ -237,7 +237,7 @@ bool GlesRenderer::init(ANativeWindow* window) {
         return false;
     }
 
-    const EGLint contextAttrs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+    const EGLint contextAttrs[] = { EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE };
     context_ = eglCreateContext(display_, config, EGL_NO_CONTEXT, contextAttrs);
     if (context_ == EGL_NO_CONTEXT) {
         shutdown();
@@ -356,6 +356,15 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
 
     hasFrame_ = true;
     return drawCached(shaderFlags, aspectMode);
+}
+
+bool GlesRenderer::presentHardwareFrame() {
+    if (display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT)
+        return false;
+    if (eglGetCurrentContext() != context_ &&
+        eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE)
+        return false;
+    return eglSwapBuffers(display_, surface_) == EGL_TRUE;
 }
 
 bool GlesRenderer::redraw(unsigned shaderFlags, unsigned aspectMode) {
