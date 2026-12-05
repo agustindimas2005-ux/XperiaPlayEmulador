@@ -13,6 +13,7 @@ public:
     bool render(const void* data, unsigned width, unsigned height, size_t pitch,
                 unsigned pixelFormat, unsigned shaderFlags, unsigned aspectMode);
     bool redraw(unsigned shaderFlags, unsigned aspectMode);
+    bool presentHardwareFrame();
     void shutdown();
 
 private:
