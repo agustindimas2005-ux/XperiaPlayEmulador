@@ -65,6 +65,9 @@ jobs:
           git checkout 631f0fb31b809e0f889d7c551fe695788e39c1d3
           git submodule update --init --recursive
           test "$(git rev-parse HEAD)" = "631f0fb31b809e0f889d7c551fe695788e39c1d3"
+          # Port puntual de la ruta de actualización de GPU: al cambiar
+          # resolución en caliente, el core debe reconstruir framebuffer/VRAM.
+          git apply "$GITHUB_WORKSPACE/patches/swanstation/0001-rebuild-gpu-resources-on-hot-resolution-change.patch"
           # Android Bionic incorpora pthread y no ofrece librt independiente.
           sed -i 's/ -lrt//g; s/ -lpthread//g' Makefile.libretro
           make -f Makefile.libretro -j2 platform=unix CPU_ARCH=aarch64 \
