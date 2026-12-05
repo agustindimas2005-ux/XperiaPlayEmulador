@@ -36,9 +36,10 @@ Archivo: `plugins/gpu_neon/psx_gpu_if.c`.
 1. Congelar una copia reproducible del código fuente upstream dentro del repositorio del emulador (incluyendo licencia, avisos y submódulos necesarios), para que la compilación no descargue el núcleo oficial.
 2. Añadir pruebas de regresión del renderer con capturas/dumps de VRAM y casos de scanout: cambios de framebuffer, offsets negativos, interlace, 240/480 líneas y límites de 1024 píxeles.
 3. Corregir primero la geometría y sincronización del 2X, manteniendo una ruta de compatibilidad para juegos que dependan del comportamiento original.
-4. Diseñar escalado 3X/4X/5X como una arquitectura nueva de salida y buffers, sin asumir que basta con cambiar los shifts. Revisar límites de memoria, ancho de banda, dithering, rasterización, readbacks y coordenadas de textura.
-5. Medir rendimiento en ARM64/Adreno 640 y comparar precisión visual. Habilitar cada factor solo cuando supere las pruebas de imagen, estabilidad y rendimiento.
-6. Integrar el renderer personalizado con XVEE original y XVEE Lite V2, preservando las 14 opciones y la interfaz del emulador (PlayStation 1 y Xperia Play).
+4. El objetivo visual aprobado por el usuario es escalar la imagen completa, incluidos elementos 2D (sprites, texturas, texto y HUD), si eso produce el mejor resultado global. No se debe perseguir una separación artificial 3D/2D a costa de fidelidad; sí se deben evitar deformaciones, recortes, halos, líneas residuales y pérdida de nitidez.
+5. Diseñar escalado 3X/4X/5X como una arquitectura nueva de salida y buffers, sin asumir que basta con cambiar los shifts. Revisar límites de memoria, ancho de banda, dithering, rasterización, readbacks y coordenadas de textura. Estos factores deben habilitarse solo si los límites reales de VRAM, pitch, scanout, framebuffer y presentación se resuelven de extremo a extremo.
+6. Medir rendimiento en ARM64/Adreno 640 y comparar precisión visual. Priorizar calidad de imagen estable y fluida; ofrecer perfiles de calidad/rendimiento si las pruebas muestran compromisos reales. No anunciar un factor de escala como compatible hasta superar pruebas de imagen, estabilidad y rendimiento.
+7. Integrar el renderer personalizado con XVEE original y XVEE Lite V2, preservando las 14 opciones y la interfaz del emulador (PlayStation 1 y Xperia Play).
 
 ## Criterio de aceptación
 
