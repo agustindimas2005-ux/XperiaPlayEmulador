@@ -45,6 +45,32 @@ vec3 sampleScene(vec2 uv) {
         (p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0)) return vec3(0.0);
     return texture2D(uTexture,p).rgb;
 }
+vec3 xveeReconstruct(vec2 uv, vec3 center) {
+    vec2 px = uInverseSize;
+    vec3 north = sampleScene(uv + vec2(0.0, -px.y));
+    vec3 south = sampleScene(uv + vec2(0.0,  px.y));
+    vec3 west  = sampleScene(uv + vec2(-px.x, 0.0));
+    vec3 east  = sampleScene(uv + vec2( px.x, 0.0));
+
+    float gx = abs(luma(east) - luma(west));
+    float gy = abs(luma(south) - luma(north));
+    float edge = max(gx, gy);
+    vec3 localAverage = (north + south + west + east) * 0.25;
+
+    // Reconstrucción conservadora: realza el detalle local sin crear halos.
+    // En zonas planas mezcla apenas el promedio; en bordes protege el contorno.
+    float flatArea = 1.0 - smoothstep(0.018, 0.105, edge);
+    float edgeProtect = smoothstep(0.025, 0.16, edge);
+    vec3 base = mix(center, localAverage, flatArea * 0.075);
+    float sharpen = mix(0.18, 0.34, edgeProtect);
+    vec3 candidate = base + (base - localAverage) * sharpen;
+
+    vec3 localMin = min(center, min(min(north, south), min(west, east)));
+    vec3 localMax = max(center, max(max(north, south), max(west, east)));
+    vec3 margin = (localMax - localMin) * 0.12 + vec3(0.006);
+    return clamp(candidate, localMin - margin, localMax + margin);
+}
+
 void main() {
     vec3 color=sampleScene(vTexCoord);
     if (flagEnabled(1.0)) {
@@ -66,6 +92,10 @@ void main() {
             vec3 b=a*0.5+0.25*(sampleScene(vTexCoord+d*-0.5)+sampleScene(vTexCoord+d*0.5));
             float lb=luma(b); color=(lb<mn||lb>mx)?a:b;
         }
+    }
+    // XVEE: reconstrucción ligera en el mismo pase GLES2, sin framebuffer extra.
+    if (flagEnabled(4096.0)) {
+        color = xveeReconstruct(vTexCoord, color);
     }
     if (flagEnabled(128.0)) {
         vec2 px=uInverseSize*1.15;
