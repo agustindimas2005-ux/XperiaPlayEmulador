@@ -70,7 +70,7 @@ jobs:
             STRIP="$TOOLCHAIN/llvm-strip" \
             HAVE_PHYSICAL_CDROM=0 USE_ASYNC_CDROM=0 \
             USE_ASYNC_GPU=0 USE_ASYNC_SPU=0 \
-            DYNAREC=ari64
+            DYNAREC=ari64 LIBPTHREAD=
           test -s pcsx_rearmed_libretro.so
           "$TOOLCHAIN/llvm-readelf" -h pcsx_rearmed_libretro.so | grep -q 'AArch64'
           cp pcsx_rearmed_libretro.so "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so"
