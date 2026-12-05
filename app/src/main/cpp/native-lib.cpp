@@ -103,7 +103,7 @@ static std::atomic<bool> isRunning(false);
 static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> activeAnalogMode(true);
 static std::atomic<bool> analogModeApplied(false);
-static std::atomic<bool> rgb32OutputEnabled(true);
+static std::atomic<int> ps1ColorDepth{24};
 static std::atomic<bool> neonEnhancementEnabled(false);
 static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<int> internalResolutionScale{1};
@@ -256,7 +256,7 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_TrueColor") == 0) {
-            var->value = rgb32OutputEnabled.load(std::memory_order_relaxed) ? "true" : "false";
+            var->value = ps1ColorDepth.load(std::memory_order_relaxed) == 16 ? "false" : "true";
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_UseSoftwareRendererForReadbacks") == 0) {
@@ -680,22 +680,31 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAspectRatioMode(JNIEnv*, jobjec
 }
 
 // ---------------------------------------------------------
-// JNI: RGB32 OUTPUT
+// JNI: PROFUNDIDAD DE COLOR PS1
+// 16-bit = color PS1 estándar con dithering.
+// 24-bit = True Color (8 bits por canal).
+// 32-bit = salida XRGB8888 (24 RGB + 8 bits de relleno); SwanStation
+// mantiene la misma precisión RGB visible que el modo 24-bit.
 // ---------------------------------------------------------
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setRGB32Output(
-    JNIEnv*,
-    jobject,
-    jboolean enabled
+Java_com_tuempresa_xperiaplayemu_MainActivity_setPS1ColorDepth(
+    JNIEnv*, jobject, jint depth
 ) {
+    const int accepted = (depth == 16 || depth == 24 || depth == 32) ? depth : 24;
+    ps1ColorDepth.store(accepted, std::memory_order_relaxed);
+    varUpdated.store(true, std::memory_order_release);
+}
 
-    rgb32OutputEnabled = (enabled == JNI_TRUE);
-
-    // Notificar al core que hay una opción modificada.
-    // El cambio se aplicará al volver a cargar el juego.
-    varUpdated = true;
+// Compatibilidad JNI con versiones antiguas de la interfaz.
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setRGB32Output(
+    JNIEnv*, jobject, jboolean enabled
+) {
+    ps1ColorDepth.store(enabled == JNI_TRUE ? 24 : 16, std::memory_order_relaxed);
+    varUpdated.store(true, std::memory_order_release);
 }
 
 
