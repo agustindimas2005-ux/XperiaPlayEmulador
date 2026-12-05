@@ -160,7 +160,11 @@ static void hw_context_reset() {
 static void hw_context_destroy() {
     __android_log_print(ANDROID_LOG_INFO, "XperiaEmu", "Libretro GLES3 context destroy");
 }
-static uintptr_t hw_get_current_framebuffer() { return 0; }
+static uintptr_t hw_get_current_framebuffer() {
+    const GLuint fbo = gGlesRenderer.hardwareFramebuffer(internalResolutionScale.load(std::memory_order_relaxed));
+    if (!fbo) __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Could not allocate SwanStation hardware framebuffer");
+    return static_cast<uintptr_t>(fbo);
+}
 static void* hw_get_proc_address(const char* symbol) {
     return symbol ? reinterpret_cast<void*>(eglGetProcAddress(symbol)) : nullptr;
 }
@@ -360,7 +364,10 @@ static void core_video_refresh(
         return;
 
     if (data == RETRO_HW_FRAME_BUFFER_VALID && hwRenderActive.load(std::memory_order_acquire)) {
-        if (glesRendererReady && gGlesRenderer.presentHardwareFrame())
+        if (glesRendererReady && gGlesRenderer.presentHardwareFrame(
+                width, height,
+                shaderFlags.load(std::memory_order_relaxed),
+                aspectRatioMode.load(std::memory_order_relaxed)))
             return;
         __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Failed to present Libretro hardware frame");
         return;
