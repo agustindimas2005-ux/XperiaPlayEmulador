@@ -112,11 +112,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         // Después se respeta cualquier cambio manual del usuario.
         if (!prefs.getBoolean("ps1_rgb32_default_on_v1", false)) {
             prefs.edit()
-                .putBoolean("ps1_rgb32", true)
+                .putBoolean("ps1_rgb32", false)
                 .putBoolean("ps1_rgb32_default_on_v1", true)
                 .apply()
         }
-        rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
+        rgb32Enabled = prefs.getBoolean("ps1_rgb32", false)
         internalResolutionScale = prefs.getInt("ps1_internal_resolution_scale", if (prefs.getBoolean("ps1_enhanced_resolution_2x", false)) 2 else 1).coerceIn(1, 5)
         shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
