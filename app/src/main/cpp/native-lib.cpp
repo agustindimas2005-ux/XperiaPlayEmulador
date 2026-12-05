@@ -202,7 +202,7 @@ static bool core_environment(unsigned cmd, void *data) {
         return true;
     }
     if (baseCmd == RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER && data) {
-        *static_cast<unsigned*>(data) = RETRO_HW_CONTEXT_OPENGLES3;
+        *static_cast<unsigned*>(data) = RETRO_HW_CONTEXT_OPENGLES_VERSION;
         return true;
     }
 
