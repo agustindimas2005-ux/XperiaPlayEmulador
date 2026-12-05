@@ -64,16 +64,15 @@ jobs:
           cd /tmp/pcsx_rearmed
           python3 - <<'PY'
           from pathlib import Path
-          import re
           p = Path("plugins/gpu_neon/psx_gpu_if.c")
           s = p.read_text()
-          pat1 = re.compile(r"(?m)^([ \\t]*)update_enhancement_buf_scanouts\\(&egpu,\\n[ \\t]*gpu\\.screen\\.src_x, gpu\\.screen\\.src_y, gpu\\.screen\\.hres, vres\\);")
-          pat2 = re.compile(r"(?m)^([ \\t]*)update_enhancement_buf_scanouts\\(&egpu, x, y, screen->hres, vres\\);")
-          m1, m2 = list(pat1.finditer(s)), list(pat2.finditer(s))
-          if len(m1) != 1 or len(m2) != 1:
-              raise SystemExit(f"Renderer source did not match expected upstream layout: first={len(m1)}, second={len(m2)}")
-          s = pat1.sub(lambda m: m.group(1) + "/* Match enhanced scanout registration to VRAM sync width. */\\n" + m.group(1) + "update_enhancement_buf_scanouts(&egpu,\\n" + m.group(1) + "  gpu.screen.src_x, gpu.screen.src_y,\\n" + m.group(1) + "  max(gpu.screen.hres, gpu.screen.w), vres);", s, count=1)
-          s = pat2.sub(lambda m: m.group(1) + "/* Keep screen-change scanout width consistent with sync. */\\n" + m.group(1) + "update_enhancement_buf_scanouts(&egpu, x, y,\\n" + m.group(1) + "    max(screen->hres, screen->w), vres);", s, count=1)
+          old1 = "gpu.screen.src_y, gpu.screen.hres, vres);"
+          new1 = "gpu.screen.src_y, max(gpu.screen.hres, gpu.screen.w), vres);"
+          old2 = "x, y, screen->hres, vres);"
+          new2 = "x, y, max(screen->hres, screen->w), vres);"
+          if s.count(old1) != 1 or s.count(old2) != 1:
+              raise SystemExit(f"Unexpected upstream source: first={s.count(old1)}, second={s.count(old2)}")
+          s = s.replace(old1, new1, 1).replace(old2, new2, 1)
           p.write_text(s)
           PY
           git diff --check
