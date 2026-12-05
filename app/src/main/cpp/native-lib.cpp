@@ -154,12 +154,6 @@ static std::string pendingStatePath;
 // LIBRETRO ENVIRONMENT
 // ---------------------------------------------------------
 
-static void hw_context_reset() {
-    __android_log_print(ANDROID_LOG_INFO, "XperiaEmu", "Libretro GLES3 context reset");
-}
-static void hw_context_destroy() {
-    __android_log_print(ANDROID_LOG_INFO, "XperiaEmu", "Libretro GLES3 context destroy");
-}
 static uintptr_t hw_get_current_framebuffer() {
     const GLuint fbo = gGlesRenderer.hardwareFramebuffer(internalResolutionScale.load(std::memory_order_relaxed));
     if (!fbo) __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Could not allocate SwanStation hardware framebuffer");
@@ -188,8 +182,10 @@ static bool core_environment(unsigned cmd, void *data) {
                                 static_cast<int>(callback->context_type), glesRendererReady ? 1 : 0);
             return false;
         }
-        callback->context_reset = hw_context_reset;
-        callback->context_destroy = hw_context_destroy;
+        // Preserve context_reset/context_destroy supplied by the core. The frontend
+        // only provides framebuffer and GL symbol access callbacks.
+        if (!callback->context_reset)
+            return false;
         callback->get_current_framebuffer = hw_get_current_framebuffer;
         callback->get_proc_address = hw_get_proc_address;
         callback->depth = true;
