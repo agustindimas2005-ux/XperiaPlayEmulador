@@ -24,7 +24,7 @@ void main() {
 )";
 
 static const char* FRAGMENT_SHADER = R"(
-precision mediump float;
+precision highp float;
 uniform sampler2D uTexture;
 uniform vec2 uInverseSize;
 uniform int uShaderFlags;
