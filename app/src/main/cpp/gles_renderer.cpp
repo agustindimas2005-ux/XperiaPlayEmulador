@@ -287,13 +287,15 @@ bool GlesRenderer::convertFrame(const void* data, unsigned width, unsigned heigh
                 const uint16_t p = row[x];
                 if (pixelFormat == 2) {
                     // RGB565: los 5 bits menos significativos representan rojo.
-                    out[x*4+0] = static_cast<uint8_t>((p & 31) * 255 / 31);
+                    // Libretro RGB565: RRRRRGGGGGGBBBBB (rojo en los 5 bits altos).
+                    out[x*4+0] = static_cast<uint8_t>(((p >> 11) & 31) * 255 / 31);
                     out[x*4+1] = static_cast<uint8_t>(((p >> 5) & 63) * 255 / 63);
-                    out[x*4+2] = static_cast<uint8_t>(((p >> 11) & 31) * 255 / 31);
+                    out[x*4+2] = static_cast<uint8_t>((p & 31) * 255 / 31);
                 } else {
-                    out[x*4+0] = static_cast<uint8_t>((p & 31) * 255 / 31);
+                    // Libretro 0RGB1555: el canal rojo también ocupa los bits altos.
+                    out[x*4+0] = static_cast<uint8_t>(((p >> 10) & 31) * 255 / 31);
                     out[x*4+1] = static_cast<uint8_t>(((p >> 5) & 31) * 255 / 31);
-                    out[x*4+2] = static_cast<uint8_t>(((p >> 10) & 31) * 255 / 31);
+                    out[x*4+2] = static_cast<uint8_t>((p & 31) * 255 / 31);
                 }
                 out[x*4+3] = 255;
             }
