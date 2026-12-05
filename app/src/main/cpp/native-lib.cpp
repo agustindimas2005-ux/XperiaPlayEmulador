@@ -299,7 +299,7 @@ static bool core_environment(unsigned cmd, void *data) {
             ) == 0
         ) {
             var->value =
-                rgb32OutputEnabled ? "enabled" : "disabled";
+                ps1ColorDepth.load(std::memory_order_relaxed) == 16 ? "disabled" : "enabled";
 
             return true;
         }
