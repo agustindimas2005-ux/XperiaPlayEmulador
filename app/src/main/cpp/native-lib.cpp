@@ -128,18 +128,16 @@ static std::string lastStatusMsg = "Iniciando...";
 
 static void (*fnSetDevice)(unsigned, unsigned) = nullptr;
 
-// PCSX-ReARMed no usa RETRO_DEVICE_ANALOG (5) directamente para seleccionar
-// el mando: espera el subtipo PSE DualShock = RETRO_DEVICE_SUBCLASS(5, 1) = 517.
-// Enviar 5 seleccionaba un tipo desconocido y el core podía dejar el puerto sin mando.
+// SwanStation usa RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 0) para DualShock.
 static constexpr unsigned RETRO_DEVICE_JOYPAD = 1;
-static constexpr unsigned RETRO_DEVICE_PSE_DUALSHOCK = 517;
+static constexpr unsigned RETRO_DEVICE_SWAN_DUALSHOCK = 5;
 
 static void applyControllerDevice() {
     if (!fnSetDevice) return;
     const bool useAnalog = analogModeEnabled.load(std::memory_order_relaxed);
     fnSetDevice(
         0,
-        useAnalog ? RETRO_DEVICE_PSE_DUALSHOCK : RETRO_DEVICE_JOYPAD
+        useAnalog ? RETRO_DEVICE_SWAN_DUALSHOCK : RETRO_DEVICE_JOYPAD
     );
     activeAnalogMode.store(useAnalog, std::memory_order_relaxed);
     analogModeApplied.store(true, std::memory_order_release);
