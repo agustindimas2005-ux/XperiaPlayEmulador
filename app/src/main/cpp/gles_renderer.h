@@ -23,6 +23,8 @@ private:
     EGLContext context_ = EGL_NO_CONTEXT;
     GLuint program_ = 0;
     GLuint texture_ = 0;
+    GLuint vertexArray_ = 0;
+    GLuint vertexBuffer_ = 0;
     GLuint hwFramebuffer_ = 0;
     GLuint hwColorTexture_ = 0;
     GLuint hwDepthStencil_ = 0;
