@@ -35,8 +35,8 @@ object InGameMenu {
         onAnalogChanged: (Boolean) -> Boolean,
         onVibrateChanged: (Boolean) -> Unit,
         onRgb32Changed: (Boolean) -> Unit,
-        enhancedResolutionAvailable: Boolean,
-        onEnhancedResolutionChanged: (Boolean) -> Unit,
+        initialInternalResolutionScale: Int,
+        onInternalResolutionScaleChanged: (Int) -> Unit,
         initialShaderFlags: Int,
         initialAspectRatio: Int,
         onAspectRatioChanged: (Int) -> Unit,
@@ -59,7 +59,7 @@ object InGameMenu {
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
         var rgb32On = prefs.getBoolean("ps1_rgb32", true)
-        var enhancedResolutionOn = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
+        var internalResolutionScale = initialInternalResolutionScale.coerceIn(1, 5)
         var shaderFlags = initialShaderFlags
         var aspectRatio = initialAspectRatio.coerceIn(0, 2)
 
@@ -88,13 +88,7 @@ object InGameMenu {
                 "🎨 RGB32 Output (PS1): APAGADO"
             },
 
-            if (!enhancedResolutionAvailable) {
-                "✨ Resolución Mejorada 2X: NO DISPONIBLE EN ESTE CORE"
-            } else if (enhancedResolutionOn) {
-                "✨ Resolución Mejorada 2X: ACTIVADA"
-            } else {
-                "✨ Resolución Mejorada 2X: DESACTIVADA"
-            },
+            "✨ Resolución interna: " + (if (internalResolutionScale == 1) "Original (1X)" else "${internalResolutionScale}X"),
 
             "📐 Relación de aspecto: " + arrayOf("4:3 Original PS1", "16:9 Panorámica", "Pantalla completa")[aspectRatio],
             "🎨 Shaders y Filtros Gráficos",
@@ -202,28 +196,23 @@ object InGameMenu {
                     }
 
                     4 -> {
-                        if (!enhancedResolutionAvailable) {
-                            Toast.makeText(
-                                activity,
-                                "Este core no incluye el plugin gráfico NEON necesario para la resolución 2X.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        } else {
-                            enhancedResolutionOn = !enhancedResolutionOn
-                            prefs.edit()
-                                .putBoolean("ps1_enhanced_resolution_2x", enhancedResolutionOn)
-                                .apply()
-                            onEnhancedResolutionChanged(enhancedResolutionOn)
-                            Toast.makeText(
-                                activity,
-                                if (enhancedResolutionOn) {
-                                    "Resolución interna 2X activada. Mejora principalmente los polígonos 3D; fondos, textos y elementos 2D pueden cambiar muy poco."
-                                } else {
-                                    "Resolución mejorada 2X desactivada."
-                                },
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
+                        val scales = arrayOf("Original (1X)", "2X", "3X", "4X", "5X")
+                        AlertDialog.Builder(activity)
+                            .setTitle("Resolución interna")
+                            .setSingleChoiceItems(scales, internalResolutionScale - 1) { dialog, selected ->
+                                internalResolutionScale = selected + 1
+                                prefs.edit().putInt("ps1_internal_resolution_scale", internalResolutionScale).apply()
+                                onInternalResolutionScaleChanged(internalResolutionScale)
+                                Toast.makeText(
+                                    activity,
+                                    "Resolución interna: ${scales[selected]}. El cambio se aplica al siguiente fotograma de configuración del core.",
+                                    Toast.LENGTH_LONG
+                                ).show()
+                                dialog.dismiss()
+                                onHideBars()
+                            }
+                            .setNegativeButton("Cancelar") { dialog, _ -> dialog.dismiss(); onHideBars() }
+                            .show()
                     }
 
                     5 -> {
