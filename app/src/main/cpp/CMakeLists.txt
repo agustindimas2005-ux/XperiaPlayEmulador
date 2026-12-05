@@ -12,4 +12,18 @@ find_library(android-lib android)
 find_library(opensles-lib OpenSLES)
 find_library(egl-lib EGL)
 find_library(glesv2-lib GLESv2)
-target_link_libraries(native-lib ${log-lib} ${android-lib} ${opensles-lib} ${egl-lib} ${glesv2-lib})
+# The renderer includes GLES3/gl3.h and calls OpenGL ES 3.0 entry points.
+# Android documents that native modules using GLES 3.x must link libGLESv3.
+find_library(glesv3-lib GLESv3)
+if(NOT glesv3-lib)
+    message(FATAL_ERROR "Android GLESv3 library not found; GLES 3.0 is required")
+endif()
+
+target_link_libraries(native-lib
+    ${log-lib}
+    ${android-lib}
+    ${opensles-lib}
+    ${egl-lib}
+    ${glesv3-lib}
+    ${glesv2-lib}
+)
