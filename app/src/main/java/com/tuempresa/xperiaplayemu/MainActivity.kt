@@ -497,7 +497,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
 
         val core =
-            "${applicationInfo.nativeLibraryDir}/libpcsx_rearmed.so"
+            "${applicationInfo.nativeLibraryDir}/libswanstation.so"
 
         if (gamePath.isEmpty() || !File(gamePath).exists()) {
             txtOverlay.setTextColor(Color.YELLOW)
