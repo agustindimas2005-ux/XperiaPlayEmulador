@@ -35,6 +35,7 @@ private:
     GLint shaderFlagsLoc_ = -1;
     GLint inverseSizeLoc_ = -1;
     bool bgraUploadSupported_ = false;
+    bool flipTextureY_ = true;
     bool hasFrame_ = false;
     unsigned textureWidth_ = 0;
     unsigned textureHeight_ = 0;
