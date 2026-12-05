@@ -72,6 +72,29 @@ typedef int16_t (*retro_input_state_t)(
     unsigned id
 );
 
+
+typedef void (*retro_hw_context_reset_t)(void);
+typedef uintptr_t (*retro_hw_get_current_framebuffer_t)(void);
+typedef void* (*retro_hw_get_proc_address_t)(const char*);
+enum retro_hw_context_type { RETRO_HW_CONTEXT_NONE=0, RETRO_HW_CONTEXT_OPENGL=1, RETRO_HW_CONTEXT_OPENGLES2=2, RETRO_HW_CONTEXT_OPENGL_CORE=3, RETRO_HW_CONTEXT_OPENGLES3=4, RETRO_HW_CONTEXT_OPENGLES_VERSION=5 };
+struct retro_hw_render_callback {
+    retro_hw_context_type context_type;
+    retro_hw_context_reset_t context_reset;
+    retro_hw_get_current_framebuffer_t get_current_framebuffer;
+    retro_hw_get_proc_address_t get_proc_address;
+    bool depth;
+    bool stencil;
+    bool bottom_left_origin;
+    unsigned version_major;
+    unsigned version_minor;
+    bool cache_context;
+    retro_hw_context_reset_t context_destroy;
+    bool debug_context;
+};
+static constexpr unsigned RETRO_ENVIRONMENT_SET_HW_RENDER = 14;
+static constexpr unsigned RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER = 56;
+static const void* const RETRO_HW_FRAME_BUFFER_VALID = reinterpret_cast<const void*>(static_cast<intptr_t>(-1));
+
 static ANativeWindow* emulatorWindow = nullptr;
 static std::mutex windowMutex;
 static std::atomic<bool> controllerChangePending{true};
@@ -131,9 +154,53 @@ static std::string pendingStatePath;
 // LIBRETRO ENVIRONMENT
 // ---------------------------------------------------------
 
+static void hw_context_reset() {
+    __android_log_print(ANDROID_LOG_INFO, "XperiaEmu", "Libretro GLES3 context reset");
+}
+static void hw_context_destroy() {
+    __android_log_print(ANDROID_LOG_INFO, "XperiaEmu", "Libretro GLES3 context destroy");
+}
+static uintptr_t hw_get_current_framebuffer() { return 0; }
+static void* hw_get_proc_address(const char* symbol) {
+    return symbol ? reinterpret_cast<void*>(eglGetProcAddress(symbol)) : nullptr;
+}
+static void destroy_hardware_context() {
+    if (hwRenderActive.exchange(false, std::memory_order_acq_rel) && hwRenderCallback.context_destroy)
+        hwRenderCallback.context_destroy();
+    hwRenderCallback = {};
+}
+
 static bool core_environment(unsigned cmd, void *data) {
 
     unsigned baseCmd = cmd & ~0x10000;
+
+    if (baseCmd == RETRO_ENVIRONMENT_SET_HW_RENDER && data) {
+        auto* callback = static_cast<retro_hw_render_callback*>(data);
+        const bool supported = callback->context_type == RETRO_HW_CONTEXT_OPENGLES3 ||
+            (callback->context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION &&
+             callback->version_major == 3 && callback->version_minor == 0);
+        if (!supported || !glesRendererReady) {
+            __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Unsupported Libretro HW context type=%d GLES-ready=%d",
+                                static_cast<int>(callback->context_type), glesRendererReady ? 1 : 0);
+            return false;
+        }
+        callback->context_reset = hw_context_reset;
+        callback->context_destroy = hw_context_destroy;
+        callback->get_current_framebuffer = hw_get_current_framebuffer;
+        callback->get_proc_address = hw_get_proc_address;
+        callback->depth = true;
+        callback->stencil = true;
+        callback->bottom_left_origin = true;
+        callback->cache_context = false;
+        hwRenderCallback = *callback;
+        hwRenderActive.store(true, std::memory_order_release);
+        callback->context_reset();
+        return true;
+    }
+    if (baseCmd == RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER && data) {
+        *static_cast<unsigned*>(data) = RETRO_HW_CONTEXT_OPENGLES3;
+        return true;
+    }
 
     // RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME
     if (baseCmd == 3 && data) {
@@ -164,6 +231,19 @@ static bool core_environment(unsigned cmd, void *data) {
         if (!var->key) {
             var->value = nullptr;
             return false;
+        }
+
+        if (strcmp(var->key, "swanstation_GPU_Renderer") == 0) {
+            var->value = "OpenGL";
+            return true;
+        }
+        if (strcmp(var->key, "swanstation_GPU_ResolutionScale") == 0) {
+            static thread_local char scaleValue[2];
+            const int scale = std::clamp(internalResolutionScale.load(std::memory_order_relaxed), 1, 5);
+            scaleValue[0] = static_cast<char>('0' + scale);
+            scaleValue[1] = '\0';
+            var->value = scaleValue;
+            return true;
         }
 
         // Tipo de mando.
@@ -284,6 +364,13 @@ static void core_video_refresh(
     ) {
         return;
     }
+    if (data == RETRO_HW_FRAME_BUFFER_VALID && hwRenderActive.load(std::memory_order_acquire)) {
+        if (glesRendererReady && gGlesRenderer.presentHardwareFrame())
+            return;
+        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Failed to present Libretro hardware frame");
+        return;
+    }
+
 
     // Presentación GPU. FXAA se ejecuta en OpenGL ES, nunca en el bucle CPU.
     if (glesRendererReady) {
@@ -298,6 +385,7 @@ static void core_video_refresh(
         // volver a la presentación nativa para no dejar la pantalla congelada.
         __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
                             "OpenGL ES falló; se activa la salida nativa de respaldo");
+        destroy_hardware_context();
         gGlesRenderer.shutdown();
         glesRendererReady = false;
         // Conservar la preferencia FXAA del usuario aunque se active el respaldo nativo.
@@ -505,6 +593,15 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_getAnalogMode(
 // ---------------------------------------------------------
 // JNI: RESOLUCIÓN MEJORADA NEON 2X
 // ---------------------------------------------------------
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_xperiaplayemu_MainActivity_setInternalResolutionScale(
+    JNIEnv*, jobject, jint scale
+) {
+    internalResolutionScale.store(std::clamp(static_cast<int>(scale), 1, 5), std::memory_order_relaxed);
+    varUpdated.store(true, std::memory_order_release);
+}
 
 extern "C"
 JNIEXPORT jboolean JNICALL
@@ -942,6 +1039,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     isRunning = false;
     analogModeApplied.store(false, std::memory_order_release);
     fnSetDevice = nullptr;
+    destroy_hardware_context();
     { std::lock_guard<std::mutex> lock(windowMutex); if (glesRendererReady) { gGlesRenderer.shutdown(); glesRendererReady = false; } if (emulatorWindow) { ANativeWindow_release(emulatorWindow); emulatorWindow = nullptr; } }
 
     if (retro_deinit) {
