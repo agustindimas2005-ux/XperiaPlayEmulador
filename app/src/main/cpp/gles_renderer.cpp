@@ -608,10 +608,14 @@ bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode,
     glUniform1i(shaderFlagsLoc_, static_cast<GLint>(shaderFlags));
     glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(inputWidth),
                 1.0f / static_cast<float>(inputHeight));
+    // Sample the centre of the final active texel instead of the exact
+    // active-region boundary. With GL_LINEAR, sampling at width/FBO-width
+    // blends the last game pixel with unused FBO padding and can create a
+    // one-pixel coloured seam on the right/bottom edges against black.
     const float textureScaleX = sourceTexture && hwFramebufferWidth_
-        ? static_cast<float>(inputWidth) / static_cast<float>(hwFramebufferWidth_) : 1.0f;
+        ? (static_cast<float>(inputWidth) - 0.5f) / static_cast<float>(hwFramebufferWidth_) : 1.0f;
     const float textureScaleY = sourceTexture && hwFramebufferHeight_
-        ? static_cast<float>(inputHeight) / static_cast<float>(hwFramebufferHeight_) : 1.0f;
+        ? (static_cast<float>(inputHeight) - 0.5f) / static_cast<float>(hwFramebufferHeight_) : 1.0f;
     glUniform2f(textureScaleLoc_, textureScaleX, textureScaleY);
 
     glBindVertexArray(vertexArray_);
