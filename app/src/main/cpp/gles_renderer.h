@@ -39,13 +39,17 @@ private:
     bool bgraUploadSupported_ = false;
     bool flipTextureY_ = true;
     bool hasFrame_ = false;
+    bool hasHardwareFrame_ = false;
+    unsigned hardwareFrameWidth_ = 0;
+    unsigned hardwareFrameHeight_ = 0;
     unsigned textureWidth_ = 0;
     unsigned textureHeight_ = 0;
     int surfaceWidth_ = 0;
     int surfaceHeight_ = 0;
     std::vector<uint8_t> rgba_;
 
-    bool drawCached(unsigned shaderFlags, unsigned aspectMode);
+    bool drawCached(unsigned shaderFlags, unsigned aspectMode,
+                    GLuint sourceTexture = 0, unsigned sourceWidth = 0, unsigned sourceHeight = 0);
     bool createProgram();
     bool convertFrame(const void* data, unsigned width, unsigned height,
                       size_t pitch, unsigned pixelFormat);
