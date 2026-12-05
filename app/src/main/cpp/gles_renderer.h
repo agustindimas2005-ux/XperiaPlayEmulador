@@ -2,7 +2,7 @@
 
 #include <android/native_window.h>
 #include <EGL/egl.h>
-#include <GLES2/gl2.h>
+#include <GLES3/gl3.h>
 #include <cstdint>
 #include <cstddef>
 #include <vector>
@@ -13,7 +13,8 @@ public:
     bool render(const void* data, unsigned width, unsigned height, size_t pitch,
                 unsigned pixelFormat, unsigned shaderFlags, unsigned aspectMode);
     bool redraw(unsigned shaderFlags, unsigned aspectMode);
-    bool presentHardwareFrame();
+    GLuint hardwareFramebuffer(int scale);
+    bool presentHardwareFrame(unsigned width, unsigned height, unsigned shaderFlags, unsigned aspectMode);
     void shutdown();
 
 private:
@@ -22,6 +23,12 @@ private:
     EGLContext context_ = EGL_NO_CONTEXT;
     GLuint program_ = 0;
     GLuint texture_ = 0;
+    GLuint hwFramebuffer_ = 0;
+    GLuint hwColorTexture_ = 0;
+    GLuint hwDepthStencil_ = 0;
+    unsigned hwFramebufferWidth_ = 0;
+    unsigned hwFramebufferHeight_ = 0;
+    unsigned hwFramebufferScale_ = 0;
     GLint positionLoc_ = -1;
     GLint texCoordLoc_ = -1;
     GLint samplerLoc_ = -1;
