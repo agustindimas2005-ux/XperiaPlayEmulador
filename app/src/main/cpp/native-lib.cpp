@@ -356,20 +356,18 @@ static void core_video_refresh(
 
     std::lock_guard<std::mutex> lock(windowMutex);
 
-    if (
-        !data ||
-        !emulatorWindow ||
-        width == 0 ||
-        height == 0
-    ) {
+    if (!emulatorWindow)
         return;
-    }
+
     if (data == RETRO_HW_FRAME_BUFFER_VALID && hwRenderActive.load(std::memory_order_acquire)) {
         if (glesRendererReady && gGlesRenderer.presentHardwareFrame())
             return;
         __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Failed to present Libretro hardware frame");
         return;
     }
+
+    if (!data || width == 0 || height == 0)
+        return;
 
 
     // Presentación GPU. FXAA se ejecuta en OpenGL ES, nunca en el bucle CPU.
@@ -1011,7 +1009,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
             const bool redrawState = stateRedrawPending.exchange(false, std::memory_order_acq_rel);
             if (redrawAspect || redrawState) {
                 std::lock_guard<std::mutex> frameLock(windowMutex);
-                if (glesRendererReady && emulatorWindow) {
+                if (glesRendererReady && emulatorWindow && !hwRenderActive.load(std::memory_order_acquire)) {
                     gGlesRenderer.redraw(
                         shaderFlags.load(std::memory_order_relaxed),
                         aspectRatioMode.load(std::memory_order_relaxed));
