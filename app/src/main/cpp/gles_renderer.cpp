@@ -265,6 +265,14 @@ bool GlesRenderer::init(ANativeWindow* window) {
         return false;
     }
 
+    glGenVertexArrays(1, &vertexArray_);
+    glBindVertexArray(vertexArray_);
+    glGenBuffers(1, &vertexBuffer_);
+    glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer_);
+    glBufferData(GL_ARRAY_BUFFER, 4 * 4 * sizeof(GLfloat), nullptr, GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindVertexArray(0);
+
     glGenTextures(1, &texture_);
     glBindTexture(GL_TEXTURE_2D, texture_);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -493,15 +501,20 @@ bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode) {
     glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(textureWidth_),
                 1.0f / static_cast<float>(textureHeight_));
 
+    glBindVertexArray(vertexArray_);
+    glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer_);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(vertices), vertices);
     glEnableVertexAttribArray(static_cast<GLuint>(positionLoc_));
     glEnableVertexAttribArray(static_cast<GLuint>(texCoordLoc_));
     glVertexAttribPointer(static_cast<GLuint>(positionLoc_), 2, GL_FLOAT, GL_FALSE,
-                          4 * sizeof(GLfloat), vertices);
+                          4 * sizeof(GLfloat), reinterpret_cast<const void*>(0));
     glVertexAttribPointer(static_cast<GLuint>(texCoordLoc_), 2, GL_FLOAT, GL_FALSE,
-                          4 * sizeof(GLfloat), vertices + 2);
+                          4 * sizeof(GLfloat), reinterpret_cast<const void*>(2 * sizeof(GLfloat)));
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     glDisableVertexAttribArray(static_cast<GLuint>(positionLoc_));
     glDisableVertexAttribArray(static_cast<GLuint>(texCoordLoc_));
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     return eglSwapBuffers(display_, surface_) == EGL_TRUE;
 
@@ -514,6 +527,8 @@ void GlesRenderer::shutdown() {
         if (hwFramebuffer_) glDeleteFramebuffers(1, &hwFramebuffer_);
         if (hwColorTexture_) glDeleteTextures(1, &hwColorTexture_);
         if (hwDepthStencil_) glDeleteRenderbuffers(1, &hwDepthStencil_);
+        if (vertexBuffer_) glDeleteBuffers(1, &vertexBuffer_);
+        if (vertexArray_) glDeleteVertexArrays(1, &vertexArray_);
         if (texture_) glDeleteTextures(1, &texture_);
         if (program_) glDeleteProgram(program_);
         if (context_ != EGL_NO_CONTEXT) {
@@ -528,6 +543,7 @@ void GlesRenderer::shutdown() {
     context_ = EGL_NO_CONTEXT;
     program_ = 0;
     texture_ = 0;
+    vertexArray_ = vertexBuffer_ = 0;
     hwFramebuffer_ = hwColorTexture_ = hwDepthStencil_ = 0;
     hwFramebufferWidth_ = hwFramebufferHeight_ = hwFramebufferScale_ = 0;
     textureWidth_ = textureHeight_ = 0;
