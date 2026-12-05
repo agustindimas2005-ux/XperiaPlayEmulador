@@ -139,6 +139,79 @@ void main() {
 }
 )";
 
+// The Libretro OpenGL core and our presentation pass share one GLES context.
+// Preserve every state touched by the frontend pass so SwanStation's GL state
+// cache remains valid when control returns from retro_video_refresh().
+class ScopedGLState {
+public:
+    ScopedGLState() {
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer_);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &readFramebuffer_);
+        glGetIntegerv(GL_CURRENT_PROGRAM, &program_);
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &activeTexture_);
+        glActiveTexture(GL_TEXTURE0);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture0_);
+        glActiveTexture(static_cast<GLenum>(activeTexture_));
+        glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vertexArray_);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &arrayBuffer_);
+        glGetIntegerv(GL_VIEWPORT, viewport_);
+        glGetIntegerv(GL_SCISSOR_BOX, scissorBox_);
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor_);
+        glGetBooleanv(GL_COLOR_WRITEMASK, colorMask_);
+        blend_ = glIsEnabled(GL_BLEND);
+        depthTest_ = glIsEnabled(GL_DEPTH_TEST);
+        stencilTest_ = glIsEnabled(GL_STENCIL_TEST);
+        scissorTest_ = glIsEnabled(GL_SCISSOR_TEST);
+        cullFace_ = glIsEnabled(GL_CULL_FACE);
+    }
+
+    ~ScopedGLState() {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(drawFramebuffer_));
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(readFramebuffer_));
+        glViewport(viewport_[0], viewport_[1], viewport_[2], viewport_[3]);
+        glScissor(scissorBox_[0], scissorBox_[1], scissorBox_[2], scissorBox_[3]);
+        glClearColor(clearColor_[0], clearColor_[1], clearColor_[2], clearColor_[3]);
+        glColorMask(colorMask_[0], colorMask_[1], colorMask_[2], colorMask_[3]);
+        setEnabled(GL_BLEND, blend_);
+        setEnabled(GL_DEPTH_TEST, depthTest_);
+        setEnabled(GL_STENCIL_TEST, stencilTest_);
+        setEnabled(GL_SCISSOR_TEST, scissorTest_);
+        setEnabled(GL_CULL_FACE, cullFace_);
+        glUseProgram(static_cast<GLuint>(program_));
+        glActiveTexture(GL_TEXTURE0);
+        glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(texture0_));
+        glActiveTexture(static_cast<GLenum>(activeTexture_));
+        glBindVertexArray(static_cast<GLuint>(vertexArray_));
+        glBindBuffer(GL_ARRAY_BUFFER, static_cast<GLuint>(arrayBuffer_));
+    }
+
+    ScopedGLState(const ScopedGLState&) = delete;
+    ScopedGLState& operator=(const ScopedGLState&) = delete;
+
+private:
+    static void setEnabled(GLenum capability, GLboolean enabled) {
+        if (enabled) glEnable(capability);
+        else glDisable(capability);
+    }
+
+    GLint drawFramebuffer_ = 0;
+    GLint readFramebuffer_ = 0;
+    GLint program_ = 0;
+    GLint activeTexture_ = GL_TEXTURE0;
+    GLint texture0_ = 0;
+    GLint vertexArray_ = 0;
+    GLint arrayBuffer_ = 0;
+    GLint viewport_[4] = {};
+    GLint scissorBox_[4] = {};
+    GLfloat clearColor_[4] = {};
+    GLboolean colorMask_[4] = {GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE};
+    GLboolean blend_ = GL_FALSE;
+    GLboolean depthTest_ = GL_FALSE;
+    GLboolean stencilTest_ = GL_FALSE;
+    GLboolean scissorTest_ = GL_FALSE;
+    GLboolean cullFace_ = GL_FALSE;
+};
+
 static GLuint compileShader(GLenum type, const char* source) {
     GLuint shader = glCreateShader(type);
     if (!shader) return 0;
@@ -430,6 +503,10 @@ bool GlesRenderer::presentHardwareFrame(unsigned width, unsigned height,
         eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE)
         return false;
 
+    // Keep the core's GL state intact across our post-processing and swap.
+    // SwanStation calls this frontend callback from its own GL render path.
+    ScopedGLState restoreCoreState;
+
     if (!hwFramebuffer_)
         return eglSwapBuffers(display_, surface_) == EGL_TRUE;
     glBindFramebuffer(GL_READ_FRAMEBUFFER, hwFramebuffer_);
@@ -455,6 +532,7 @@ bool GlesRenderer::presentHardwareFrame(unsigned width, unsigned height,
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     flipTextureY_ = false; // Hardware FBO uses OpenGL's bottom-left origin.
     const bool presented = drawCached(shaderFlags, aspectMode);
     flipTextureY_ = true;
