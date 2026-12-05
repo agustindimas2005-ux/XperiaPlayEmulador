@@ -1,0 +1,17 @@
+diff --git a/src/libretro/libretro_host_interface.cpp b/src/libretro/libretro_host_interface.cpp
+--- a/src/libretro/libretro_host_interface.cpp
++++ b/src/libretro/libretro_host_interface.cpp
+@@ -1583,9 +1583,11 @@ void HostInterface::UpdateSettings()
+         UpdateGeometry();
+       }
+ 
+-      // Don't let the base class mess with the GPU.
+-      old_settings.gpu_resolution_scale = g_settings.gpu_resolution_scale;
++      // Keep the previous scale in old_settings. CheckForSettingsChanges()
++      // must see this difference and call GPU::UpdateSettings(), which
++      // flushes pending draws, preserves VRAM, recreates the hardware
++      // framebuffer at the new scale, restores VRAM, and refreshes display
++      // resources. Suppressing that call only changed AV metadata and made
++      // hot resolution switches report the new scale while rendering at the
++      // old one until the game was restarted.
+     }
