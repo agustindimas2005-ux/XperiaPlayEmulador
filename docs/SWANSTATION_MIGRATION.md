@@ -24,3 +24,8 @@ El host Android actual solo consume fotogramas de vídeo por CPU mediante `retro
 - Algunos juegos pueden requerir 1x por compatibilidad.
 - El core se construye desde código fuente fijado; no se descarga un binario precompilado.
 - Esta fase no reemplaza todavía el core que usa el APK existente.
+
+
+## Registro de automatización
+
+El workflow `.github/workflows/build-swanstation-core.yml` compila el core AArch64 en Android NDK desde el commit fijado y publica el binario experimental junto con la fuente exacta. El artefacto se mantiene separado del APK hasta completar la integración EGL/Libretro.
