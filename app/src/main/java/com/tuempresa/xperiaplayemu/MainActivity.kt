@@ -145,6 +145,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         txtOverlay = findViewById(R.id.txt_emu_overlay)
         gamepadView = findViewById(R.id.gamepad_overlay)
 
+        gamepadView.xveeV2Enabled = (shaderFlags and 8192) != 0
+
         gamepadView.globalAlpha =
             prefs.getInt("opacity", 75) / 100f
 
@@ -262,6 +264,20 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     hideSystemBars()
                 }
             )
+        }
+
+        gamepadView.onXveeToggle = { enabled ->
+            shaderFlags = if (enabled) shaderFlags or 8192 else shaderFlags and 8192.inv()
+            getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE).edit()
+                .putInt("ps1_shader_flags", shaderFlags)
+                .putBoolean("ps1_fxaa", (shaderFlags and 1) != 0)
+                .apply()
+            setShaderFlags(shaderFlags)
+            Toast.makeText(
+                this,
+                if (enabled) "XVEE Ligero V2 activado" else "XVEE Ligero V2 desactivado",
+                Toast.LENGTH_SHORT
+            ).show()
         }
 
         gamepadView.onButtonEvent = { id, pr ->
