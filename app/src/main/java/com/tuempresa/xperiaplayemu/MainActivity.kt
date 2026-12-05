@@ -108,15 +108,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 .apply()
         }
         analogEnabled = prefs.getBoolean("ps1_analog", false)
-        // Migración única: RGB32 queda activado por defecto en instalaciones existentes.
-        // Después se respeta cualquier cambio manual del usuario.
-        if (!prefs.getBoolean("ps1_rgb32_default_on_v1", false)) {
+        // Migración: True Color de 24 bits queda activado por defecto.
+        // La versión v2 corrige la migración anterior, que lo dejaba apagado.
+        // Después se respeta cualquier elección manual del usuario.
+        if (!prefs.getBoolean("ps1_truecolor24_default_on_v2", false)) {
             prefs.edit()
-                .putBoolean("ps1_rgb32", false)
-                .putBoolean("ps1_rgb32_default_on_v1", true)
+                .putBoolean("ps1_rgb32", true)
+                .putBoolean("ps1_truecolor24_default_on_v2", true)
                 .apply()
         }
-        rgb32Enabled = prefs.getBoolean("ps1_rgb32", false)
+        rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
         internalResolutionScale = prefs.getInt("ps1_internal_resolution_scale", if (prefs.getBoolean("ps1_enhanced_resolution_2x", false)) 2 else 1).coerceIn(1, 5)
         shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
