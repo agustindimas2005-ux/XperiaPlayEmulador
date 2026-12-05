@@ -36,6 +36,7 @@ private:
     GLint samplerLoc_ = -1;
     GLint shaderFlagsLoc_ = -1;
     GLint inverseSizeLoc_ = -1;
+    GLint textureScaleLoc_ = -1;
     bool bgraUploadSupported_ = false;
     bool flipTextureY_ = true;
     bool hasFrame_ = false;
