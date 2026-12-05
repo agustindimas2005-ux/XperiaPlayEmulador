@@ -46,7 +46,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun getCoreStatus(): String
     external fun setAnalogMode(enabled: Boolean)
     external fun getAnalogMode(): Boolean
-    external fun setRGB32Output(enabled: Boolean)
+    external fun setRGB32Output(enabled: Boolean) // Compatibilidad con versiones anteriores
+    external fun setPS1ColorDepth(depth: Int)
     external fun setInternalResolutionScale(scale: Int)
     external fun setShaderFlags(flags: Int)
     external fun setAspectRatioMode(mode: Int)
@@ -71,7 +72,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var xperiaEngine: XperiaOsEngine? = null
     private var vibrateEnabled = false
     private var analogEnabled = true
-    private var rgb32Enabled = false
+    private var ps1ColorDepth = 24
     private var internalResolutionScale = 1
     private var shaderFlags = 0
     private var aspectRatioMode = 0
@@ -108,16 +109,14 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 .apply()
         }
         analogEnabled = prefs.getBoolean("ps1_analog", false)
-        // Migración: True Color de 24 bits queda activado por defecto.
-        // La versión v2 corrige la migración anterior, que lo dejaba apagado.
-        // Después se respeta cualquier elección manual del usuario.
-        if (!prefs.getBoolean("ps1_truecolor24_default_on_v2", false)) {
-            prefs.edit()
-                .putBoolean("ps1_rgb32", true)
-                .putBoolean("ps1_truecolor24_default_on_v2", true)
-                .apply()
+        // Migrar la preferencia antigua y conservar la elección del usuario.
+        // Si nunca eligió profundidad, el valor inicial es True Color de 24 bits.
+        if (!prefs.contains("ps1_color_depth")) {
+            val migratedDepth = if (prefs.getBoolean("ps1_rgb32", true)) 24 else 16
+            prefs.edit().putInt("ps1_color_depth", migratedDepth).apply()
         }
-        rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
+        ps1ColorDepth = prefs.getInt("ps1_color_depth", 24)
+            .let { if (it == 16 || it == 24 || it == 32) it else 24 }
         internalResolutionScale = prefs.getInt("ps1_internal_resolution_scale", if (prefs.getBoolean("ps1_enhanced_resolution_2x", false)) 2 else 1).coerceIn(1, 5)
         shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
@@ -125,7 +124,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         audioLimiterEnabled = prefs.getBoolean("ps1_audio_limiter", true)
 
         // Configurar opciones antes de iniciar el core.
-        setRGB32Output(rgb32Enabled)
+        setPS1ColorDepth(ps1ColorDepth)
         setInternalResolutionScale(internalResolutionScale)
         setShaderFlags(shaderFlags)
         setAspectRatioMode(aspectRatioMode)
@@ -216,9 +215,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     vibrateEnabled = it
                 },
 
-                onRgb32Changed = {
-                    rgb32Enabled = it
-                    setRGB32Output(it)
+                initialColorDepth = ps1ColorDepth,
+                onColorDepthChanged = { depth ->
+                    ps1ColorDepth = depth
+                    setPS1ColorDepth(depth)
+                    getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+                        .edit().putInt("ps1_color_depth", depth).apply()
                 },
 
                 initialInternalResolutionScale = internalResolutionScale,
@@ -518,7 +520,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
 
         setAnalogMode(analogEnabled)
-        setRGB32Output(rgb32Enabled)
+        setPS1ColorDepth(ps1ColorDepth)
 
         Thread(
             null,
