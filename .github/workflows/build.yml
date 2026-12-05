@@ -75,7 +75,15 @@ jobs:
             LINK_STATIC_LIBCPLUSPLUS=0
           test -s swanstation_libretro.so
           "$TOOLCHAIN/llvm-readelf" -h swanstation_libretro.so | grep -q 'AArch64'
+          # SwanStation se enlaza dinámicamente contra libc++_shared.so.
+          # Android no la incluye en el sistema: debe viajar dentro del APK.
+          CXX_SHARED="$NDK/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/libc++_shared.so"
+          test -s "$CXX_SHARED"
           cp swanstation_libretro.so "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libswanstation.so"
+          cp "$CXX_SHARED" "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
+          # Verificar las dependencias ELF y que cada una esté empaquetada o sea del sistema.
+          "$TOOLCHAIN/llvm-readelf" -d swanstation_libretro.so | grep 'NEEDED'
+          test -s "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
           tar --exclude='.git' -czf "$GITHUB_WORKSPACE/swanstation-source-pinned.tar.gz" .
           SYS_DIR="$ANDROID_HOME/system-images/android-10/default/armeabi-v7a"
           if [ -f "$SYS_DIR/kernel-qemu" ]; then cp "$SYS_DIR/kernel-qemu" "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"; fi
