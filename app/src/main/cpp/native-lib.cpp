@@ -209,14 +209,31 @@ static bool core_environment(unsigned cmd, void *data) {
         return true;
     }
 
-    // Directorios de guardado y sistema.
-    if (
-        (baseCmd == 9 || baseCmd == 31 || baseCmd == 32) &&
-        data
-    ) {
+    // Directorios de sistema y guardado. SET_SYSTEM_AV_INFO (32) NO es
+    // un directorio: recibe una estructura retro_system_av_info. Tratarlo
+    // como const char** corrompía geometry/timing cuando SwanStation cambiaba
+    // la resolución interna en caliente.
+    if ((baseCmd == 9 || baseCmd == 31) && data) {
         *static_cast<const char**>(data) = gSaveDir.c_str();
         return true;
     }
+
+    // El core usa este callback al cambiar la resolución interna para
+    // comunicar los nuevos límites del framebuffer. El FBO se recrea
+    // perezosamente en hw_get_current_framebuffer() con la escala actual.
+    if (baseCmd == 32 && data) {
+        const auto* avInfo = static_cast<const retro_system_av_info*>(data);
+        __android_log_print(ANDROID_LOG_INFO, "XperiaEmu",
+                            "SET_SYSTEM_AV_INFO: base=%ux%u max=%ux%u",
+                            avInfo->geometry.base_width, avInfo->geometry.base_height,
+                            avInfo->geometry.max_width, avInfo->geometry.max_height);
+        return true;
+    }
+
+    // SET_GEOMETRY (37) actualiza el tamaño/aspecto base sin recrear el
+    // contexto gráfico. El tamaño máximo del FBO no cambia en esta ruta.
+    if (baseCmd == 37 && data)
+        return true;
 
     // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
     if (baseCmd == 10 && data) {
@@ -240,6 +257,13 @@ static bool core_environment(unsigned cmd, void *data) {
         }
         if (strcmp(var->key, "swanstation_GPU_TrueColor") == 0) {
             var->value = rgb32OutputEnabled.load(std::memory_order_relaxed) ? "true" : "false";
+            return true;
+        }
+        if (strcmp(var->key, "swanstation_GPU_UseSoftwareRendererForReadbacks") == 0) {
+            // Corrige efectos de framebuffer y texturas corruptas en juegos
+            // que leen VRAM mientras se usa el renderizador OpenGL por hardware.
+            // El core aplica esta opción al inicializar el motor.
+            var->value = "true";
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_ResolutionScale") == 0) {
