@@ -525,7 +525,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAudioLimiterEnabled(JNIEnv*, jo
 extern "C"
 JNIEXPORT void JNICALL
 Java_com_tuempresa_xperiaplayemu_MainActivity_setShaderFlags(JNIEnv*, jobject, jint flags) {
-    shaderFlags.store(static_cast<unsigned>(flags) & 0x0FFFu, std::memory_order_relaxed);
+    shaderFlags.store(static_cast<unsigned>(flags) & 0x1FFFu, std::memory_order_relaxed);
 }
 
 // JNI: relación de aspecto: 0=4:3, 1=16:9, 2=ajustar a pantalla completa.
