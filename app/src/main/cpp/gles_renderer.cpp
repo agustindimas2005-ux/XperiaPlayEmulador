@@ -116,6 +116,25 @@ void main() {
         color=mix(color,vec3(0.57,0.62,0.60),haze*depth);
         color=clamp((color-vec3(0.5))*0.82+vec3(0.5),0.0,1.0);
     }
+
+    // XVEE original: realce de detalle local, monocromático para no alterar
+    // el balance RGB. Solo actúa donde existe contraste de borde.
+    if (flagEnabled(4096.0) || flagEnabled(8192.0)) {
+        vec2 px = uInverseSize;
+        vec3 n = sampleScene(vTexCoord + vec2(0.0, -px.y));
+        vec3 s = sampleScene(vTexCoord + vec2(0.0,  px.y));
+        vec3 e = sampleScene(vTexCoord + vec2( px.x, 0.0));
+        vec3 w = sampleScene(vTexCoord + vec2(-px.x, 0.0));
+        vec3 localAvg = (n + s + e + w) * 0.25;
+        float edge = max(max(abs(luma(color)-luma(n)), abs(luma(color)-luma(s))),
+                         max(abs(luma(color)-luma(e)), abs(luma(color)-luma(w))));
+        float strength = flagEnabled(4096.0) ? 0.42 : 0.27;
+        float gate = flagEnabled(4096.0)
+            ? smoothstep(0.018, 0.145, edge)
+            : smoothstep(0.030, 0.190, edge);
+        float detail = (luma(color) - luma(localAvg)) * strength * gate;
+        color = clamp(color + vec3(detail), 0.0, 1.0);
+    }
     gl_FragColor=vec4(clamp(color,0.0,1.0),1.0);
 }
 )";
