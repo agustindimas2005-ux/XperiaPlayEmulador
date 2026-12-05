@@ -1,8 +1,6 @@
 name: Build experimental SwanStation AArch64 core
 
 on:
-  push:
-    branches: [ "duckstation-swanstation-migration" ]
   workflow_dispatch:
 
 permissions:
