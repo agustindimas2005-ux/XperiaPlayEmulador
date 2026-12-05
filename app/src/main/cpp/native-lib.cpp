@@ -208,6 +208,19 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
 
+        // Perfil de compatibilidad para Enhanced Resolution:
+        // no usar el modo "no main" (speed hack), porque reduce compatibilidad
+        // y puede provocar errores de renderizado. Mantener activado Texture
+        // Fixup para corregir coordenadas/texturas en el framebuffer 2X.
+        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_no_main") == 0) {
+            var->value = "disabled";
+            return true;
+        }
+        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj_v2") == 0) {
+            var->value = "enabled";
+            return true;
+        }
+
         var->value = nullptr;
         return false;
     }
