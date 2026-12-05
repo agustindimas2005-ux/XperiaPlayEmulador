@@ -83,9 +83,9 @@ object InGameMenu {
             },
 
             if (rgb32On) {
-                "🎨 RGB32 Output (PS1): ENCENDIDO"
+                "🎨 Color verdadero 24-bit (PS1): ENCENDIDO"
             } else {
-                "🎨 RGB32 Output (PS1): APAGADO"
+                "🎨 Color verdadero 24-bit (PS1): APAGADO"
             },
 
             "✨ Resolución interna: " + (if (internalResolutionScale == 1) "Original (1X)" else "${internalResolutionScale}X"),
@@ -175,15 +175,15 @@ object InGameMenu {
                         activity.window.decorView.post {
                             if (!activity.isFinishing) {
                                 AlertDialog.Builder(activity)
-                                    .setTitle("RGB32 Output")
+                                    .setTitle("Color verdadero 24-bit")
                                     .setMessage(
                                         if (rgb32On) {
-                                            "RGB32 ha quedado ACTIVADO.\n\n" +
+                                            "El color verdadero 24-bit ha quedado ACTIVADO.\n\n" +
                                             "Para aplicar el cambio, cierra este juego " +
                                             "y vuelve a iniciarlo.\n\n" +
                                             "La configuración se ha guardado."
                                         } else {
-                                            "RGB32 ha quedado DESACTIVADO.\n\n" +
+                                            "El color verdadero 24-bit ha quedado DESACTIVADO.\n\n" +
                                             "Para aplicar el cambio, cierra este juego " +
                                             "y vuelve a iniciarlo.\n\n" +
                                             "La configuración se ha guardado."
