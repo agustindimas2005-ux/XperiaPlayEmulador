@@ -62,10 +62,29 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os"
           git clone --depth 1 --recurse-submodules https://github.com/notaz/pcsx_rearmed.git /tmp/pcsx_rearmed
           cd /tmp/pcsx_rearmed
-          git apply --check "$GITHUB_WORKSPACE/patches/pcsx_rearmed/0001-align-enhancement-scanout-width.patch"
-          git apply "$GITHUB_WORKSPACE/patches/pcsx_rearmed/0001-align-enhancement-scanout-width.patch"
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("plugins/gpu_neon/psx_gpu_if.c")
+          s = p.read_text()
+          old1 = """      update_enhancement_buf_scanouts(&egpu,
+                gpu.screen.src_x, gpu.screen.src_y, gpu.screen.hres, vres);"""
+          new1 = """      /* Keep registered scanout width consistent with enhanced VRAM sync. */
+              update_enhancement_buf_scanouts(&egpu,
+                gpu.screen.src_x, gpu.screen.src_y,
+                max(gpu.screen.hres, gpu.screen.w), vres);"""
+          old2 = """  update_enhancement_buf_scanouts(&egpu, x, y, screen->hres, vres);"""
+          new2 = """  /* Match the width used when synchronizing enhanced VRAM scanouts. */
+            update_enhancement_buf_scanouts(&egpu, x, y,
+                max(screen->hres, screen->w), vres);"""
+          if s.count(old1) != 1:
+              raise SystemExit(f"Expected one renderer_update_caches target, found {s.count(old1)}")
+          if s.count(old2) != 1:
+              raise SystemExit(f"Expected one renderer_notify_screen_change target, found {s.count(old2)}")
+          s = s.replace(old1, new1, 1).replace(old2, new2, 1)
+          p.write_text(s)
+          PY
           git diff --check
-          echo "Renderer patch applied:"
+          echo "Renderer source changes:"
           git diff -- plugins/gpu_neon/psx_gpu_if.c
           # Android Bionic integra pthread en libc; no existe una biblioteca separada -lpthread.
           sed -i 's/^LIBPTHREAD := -lpthread$/LIBPTHREAD :=/' Makefile.libretro
