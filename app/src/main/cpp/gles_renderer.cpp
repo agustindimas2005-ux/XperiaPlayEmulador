@@ -429,7 +429,7 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     glBindTexture(GL_TEXTURE_2D, texture_);
     // The software-renderer path has no hardware FBO allocation to compare
     // against. Only enforce the bound when a hardware target exists.
-    if (hwFramebufferWidth_ &&
+    if (hwFramebuffer_ &&
         (width > hwFramebufferWidth_ || height > hwFramebufferHeight_))
         return false;
     if (textureWidth_ != width || textureHeight_ != height) {
@@ -469,6 +469,7 @@ GLuint GlesRenderer::hardwareFramebuffer(int scale) {
         glDeleteRenderbuffers(1, &hwDepthStencil_);
         hwFramebuffer_ = hwColorTexture_ = hwDepthStencil_ = 0;
     }
+    hwFramebufferWidth_ = hwFramebufferHeight_ = hwFramebufferScale_ = 0;
 
     glGenFramebuffers(1, &hwFramebuffer_);
     glBindFramebuffer(GL_FRAMEBUFFER, hwFramebuffer_);
@@ -495,6 +496,7 @@ GLuint GlesRenderer::hardwareFramebuffer(int scale) {
         glDeleteTextures(1, &hwColorTexture_);
         glDeleteRenderbuffers(1, &hwDepthStencil_);
         hwFramebuffer_ = hwColorTexture_ = hwDepthStencil_ = 0;
+        hwFramebufferWidth_ = hwFramebufferHeight_ = hwFramebufferScale_ = 0;
         return 0;
     }
     hwFramebufferWidth_ = wantedWidth;
