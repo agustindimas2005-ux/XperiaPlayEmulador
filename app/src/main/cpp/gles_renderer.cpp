@@ -369,8 +369,8 @@ GLuint GlesRenderer::hardwareFramebuffer(int scale) {
         return 0;
 
     scale = std::clamp(scale, 1, 5);
-    const unsigned wantedWidth = std::max(2048u, 1024u * static_cast<unsigned>(scale));
-    const unsigned wantedHeight = std::max(1536u, 512u * static_cast<unsigned>(scale));
+    const unsigned wantedWidth = 1024u * static_cast<unsigned>(scale);
+    const unsigned wantedHeight = 512u * static_cast<unsigned>(scale);
     if (hwFramebuffer_ && hwFramebufferScale_ == static_cast<unsigned>(scale))
         return hwFramebuffer_;
 
