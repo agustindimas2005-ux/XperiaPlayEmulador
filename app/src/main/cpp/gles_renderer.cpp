@@ -27,6 +27,7 @@ static const char* FRAGMENT_SHADER = R"(
 precision highp float;
 uniform sampler2D uTexture;
 uniform vec2 uInverseSize;
+uniform vec2 uTextureScale;
 uniform int uShaderFlags;
 varying vec2 vTexCoord;
 float luma(vec3 c) { return dot(c, vec3(0.299,0.587,0.114)); }
@@ -43,7 +44,7 @@ vec3 sampleScene(vec2 uv) {
     vec2 p=warpCoord(uv);
     if ((flagEnabled(8.0)||flagEnabled(32.0)||flagEnabled(64.0)||flagEnabled(2048.0)) &&
         (p.x<0.0||p.x>1.0||p.y<0.0||p.y>1.0)) return vec3(0.0);
-    return texture2D(uTexture,p).rgb;
+    return texture2D(uTexture,p*uTextureScale).rgb;
 }
 void main() {
     vec3 color=sampleScene(vTexCoord);
@@ -273,8 +274,9 @@ bool GlesRenderer::createProgram() {
     samplerLoc_ = glGetUniformLocation(program_, "uTexture");
     shaderFlagsLoc_ = glGetUniformLocation(program_, "uShaderFlags");
     inverseSizeLoc_ = glGetUniformLocation(program_, "uInverseSize");
+    textureScaleLoc_ = glGetUniformLocation(program_, "uTextureScale");
     return positionLoc_ >= 0 && texCoordLoc_ >= 0 && samplerLoc_ >= 0 &&
-           shaderFlagsLoc_ >= 0 && inverseSizeLoc_ >= 0;
+           shaderFlagsLoc_ >= 0 && inverseSizeLoc_ >= 0 && textureScaleLoc_ >= 0;
 }
 
 bool GlesRenderer::init(ANativeWindow* window) {
@@ -593,6 +595,11 @@ bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode,
     glUniform1i(shaderFlagsLoc_, static_cast<GLint>(shaderFlags));
     glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(inputWidth),
                 1.0f / static_cast<float>(inputHeight));
+    const float textureScaleX = sourceTexture && hwFramebufferWidth_
+        ? static_cast<float>(inputWidth) / static_cast<float>(hwFramebufferWidth_) : 1.0f;
+    const float textureScaleY = sourceTexture && hwFramebufferHeight_
+        ? static_cast<float>(inputHeight) / static_cast<float>(hwFramebufferHeight_) : 1.0f;
+    glUniform2f(textureScaleLoc_, textureScaleX, textureScaleY);
 
     glBindVertexArray(vertexArray_);
     glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer_);
