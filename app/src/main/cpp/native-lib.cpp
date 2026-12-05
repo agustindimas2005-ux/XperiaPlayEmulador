@@ -773,8 +773,11 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     );
 
     if (!handle) {
-
-        lastStatusMsg = "Error motor";
+        const char* loaderError = dlerror();
+        const std::string detail = loaderError ? loaderError : "causa desconocida";
+        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
+                            "dlopen(%s) falló: %s", corePath, detail.c_str());
+        lastStatusMsg = "Error motor: " + detail;
         isRunning = false;
 
         shutdownOpenSL();
