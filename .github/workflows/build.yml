@@ -72,7 +72,7 @@ jobs:
             CXX="$TOOLCHAIN/aarch64-linux-android29-clang++" \
             AR="$TOOLCHAIN/llvm-ar" \
             RANLIB="$TOOLCHAIN/llvm-ranlib" \
-            LINK_STATIC_LIBCPLUSPLUS=1
+            LINK_STATIC_LIBCPLUSPLUS=0
           test -s swanstation_libretro.so
           "$TOOLCHAIN/llvm-readelf" -h swanstation_libretro.so | grep -q 'AArch64'
           cp swanstation_libretro.so "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libswanstation.so"
