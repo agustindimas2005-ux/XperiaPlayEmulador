@@ -447,7 +447,10 @@ bool GlesRenderer::presentHardwareFrame(unsigned width, unsigned height,
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_BLEND);
     glDisable(GL_CULL_FACE);
-    return drawCached(shaderFlags, aspectMode);
+    flipTextureY_ = false; // Hardware FBO uses OpenGL's bottom-left origin.
+    const bool presented = drawCached(shaderFlags, aspectMode);
+    flipTextureY_ = true;
+    return presented;
 }
 
 bool GlesRenderer::redraw(unsigned shaderFlags, unsigned aspectMode) {
@@ -473,11 +476,13 @@ bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode) {
         else halfH = targetAspect / sourceAspect;
     }
 
+    const GLfloat bottomTexY = flipTextureY_ ? 1.0f : 0.0f;
+    const GLfloat topTexY = flipTextureY_ ? 0.0f : 1.0f;
     const GLfloat vertices[] = {
-        -halfW, -halfH, 0.0f, 1.0f,
-         halfW, -halfH, 1.0f, 1.0f,
-        -halfW,  halfH, 0.0f, 0.0f,
-         halfW,  halfH, 1.0f, 0.0f
+        -halfW, -halfH, 0.0f, bottomTexY,
+         halfW, -halfH, 1.0f, bottomTexY,
+        -halfW,  halfH, 0.0f, topTexY,
+         halfW,  halfH, 1.0f, topTexY
     };
 
     glUseProgram(program_);
