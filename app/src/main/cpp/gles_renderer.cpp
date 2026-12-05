@@ -427,8 +427,11 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     const void* uploadData = directBgra ? data : static_cast<const void*>(rgba_.data());
 
     glBindTexture(GL_TEXTURE_2D, texture_);
-    if (width > hwFramebufferWidth_ || height > hwFramebufferHeight_)
-        return eglSwapBuffers(display_, surface_) == EGL_TRUE;
+    // The software-renderer path has no hardware FBO allocation to compare
+    // against. Only enforce the bound when a hardware target exists.
+    if (hwFramebufferWidth_ &&
+        (width > hwFramebufferWidth_ || height > hwFramebufferHeight_))
+        return false;
     if (textureWidth_ != width || textureHeight_ != height) {
         glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internalFormat),
                      static_cast<GLsizei>(width), static_cast<GLsizei>(height),
@@ -563,6 +566,14 @@ bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode,
     if (surfaceWidth_ <= 0 || surfaceHeight_ <= 0) return false;
 
     glViewport(0, 0, surfaceWidth_, surfaceHeight_);
+    // This pass is a full-screen composite, independent of the PS1 core's
+    // blend/depth/scissor state. The caller restores the previous GL state.
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_STENCIL_TEST);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_BLEND);
+    glDisable(GL_CULL_FACE);
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT);
 
