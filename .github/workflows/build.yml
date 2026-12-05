@@ -52,7 +52,7 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "system-images;android-10;default;armeabi-v7a" || true
 
-      - name: Compilar núcleo PCSX-ReARMed propio para Android ARM64
+      - name: Compilar núcleo PCSX-ReARMed modificado para Android ARM64
         shell: bash
         run: |
           set -euo pipefail
@@ -62,6 +62,11 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os"
           git clone --depth 1 --recurse-submodules https://github.com/notaz/pcsx_rearmed.git /tmp/pcsx_rearmed
           cd /tmp/pcsx_rearmed
+          git apply --check "$GITHUB_WORKSPACE/patches/pcsx_rearmed/0001-align-enhancement-scanout-width.patch"
+          git apply "$GITHUB_WORKSPACE/patches/pcsx_rearmed/0001-align-enhancement-scanout-width.patch"
+          git diff --check
+          echo "Renderer patch applied:"
+          git diff -- plugins/gpu_neon/psx_gpu_if.c
           # Android Bionic integra pthread en libc; no existe una biblioteca separada -lpthread.
           sed -i 's/^LIBPTHREAD := -lpthread$/LIBPTHREAD :=/' Makefile.libretro
           make -f Makefile.libretro -j2 platform=unix \
@@ -76,12 +81,14 @@ jobs:
           test -s pcsx_rearmed_libretro.so
           "$TOOLCHAIN/llvm-readelf" -h pcsx_rearmed_libretro.so | grep -q 'AArch64'
           cp pcsx_rearmed_libretro.so "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so"
+          # Preservar el código fuente exacto utilizado para esta compilación.
+          tar --exclude='.git' -czf "$GITHUB_WORKSPACE/pcsx-rearmed-source-modified.tar.gz" -C /tmp pcsx_rearmed
           # Copiar kernel y ramdisk de Android 2.3.3 (API 10) si están disponibles.
           SYS_DIR="$ANDROID_HOME/system-images/android-10/default/armeabi-v7a"
           if [ -f "$SYS_DIR/kernel-qemu" ]; then cp "$SYS_DIR/kernel-qemu" "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"; fi
           if [ -f "$SYS_DIR/ramdisk.img" ]; then cp "$SYS_DIR/ramdisk.img" "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"; fi
           ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so"
-          ls -lh "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"
+          ls -lh "$GITHUB_WORKSPACE/pcsx-rearmed-source-modified.tar.gz"
 
       - name: Configurar Gradle 8.5 oficial
         uses: gradle/actions/setup-gradle@v4
@@ -101,3 +108,9 @@ jobs:
         with:
           name: XperiaPlayEmu-APK
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Subir fuente exacta del núcleo modificado
+        uses: actions/upload-artifact@v4
+        with:
+          name: PCSX-ReARMed-Source-Modified
+          path: pcsx-rearmed-source-modified.tar.gz
