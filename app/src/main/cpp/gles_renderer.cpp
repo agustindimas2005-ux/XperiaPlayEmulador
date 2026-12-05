@@ -439,6 +439,7 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     }
 
     hasFrame_ = true;
+    hasHardwareFrame_ = false;
     return drawCached(shaderFlags, aspectMode);
 }
 
@@ -455,6 +456,8 @@ GLuint GlesRenderer::hardwareFramebuffer(int scale) {
     if (hwFramebuffer_ && hwFramebufferScale_ == static_cast<unsigned>(scale))
         return hwFramebuffer_;
 
+    // The previous hardware frame is no longer valid once its target is resized.
+    hasHardwareFrame_ = false;
     if (hwFramebuffer_) {
         glDeleteFramebuffers(1, &hwFramebuffer_);
         glDeleteTextures(1, &hwColorTexture_);
@@ -507,26 +510,17 @@ bool GlesRenderer::presentHardwareFrame(unsigned width, unsigned height,
     // SwanStation calls this frontend callback from its own GL render path.
     ScopedGLState restoreCoreState;
 
-    if (!hwFramebuffer_)
-        return eglSwapBuffers(display_, surface_) == EGL_TRUE;
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, hwFramebuffer_);
-    glBindTexture(GL_TEXTURE_2D, texture_);
-    if (textureWidth_ != width || textureHeight_ != height) {
-        glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, width, height, 0);
-        textureWidth_ = width;
-        textureHeight_ = height;
-    } else {
-        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-    }
-    const GLenum copyError = glGetError();
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    if (copyError != GL_NO_ERROR) {
-        LOGE("Libretro hardware framebuffer copy failed: 0x%x", copyError);
+    if (!hwFramebuffer_ || !hwColorTexture_ ||
+        width > hwFramebufferWidth_ || height > hwFramebufferHeight_) {
+        LOGE("Invalid SwanStation frame %ux%u for hardware FBO %ux%u",
+             width, height, hwFramebufferWidth_, hwFramebufferHeight_);
         return false;
     }
 
-    // SwanStation rendered into our offscreen FBO. Run the existing post-processing
-    // chain on that image, then scale/present it to the Android Surface.
+    // The core's color attachment is already a sampleable GLES texture.
+    // Sample it directly instead of copying the entire frame into texture_ on
+    // every refresh. This removes a full-resolution GPU copy per frame.
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_STENCIL_TEST);
     glDisable(GL_SCISSOR_TEST);
@@ -534,18 +528,34 @@ bool GlesRenderer::presentHardwareFrame(unsigned width, unsigned height,
     glDisable(GL_CULL_FACE);
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     flipTextureY_ = false; // Hardware FBO uses OpenGL's bottom-left origin.
-    const bool presented = drawCached(shaderFlags, aspectMode);
+    const bool presented = drawCached(shaderFlags, aspectMode, hwColorTexture_, width, height);
     flipTextureY_ = true;
+    if (presented) {
+        hasFrame_ = true;
+        hasHardwareFrame_ = true;
+        hardwareFrameWidth_ = width;
+        hardwareFrameHeight_ = height;
+    }
     return presented;
 }
 
 bool GlesRenderer::redraw(unsigned shaderFlags, unsigned aspectMode) {
-    if (!hasFrame_ || display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT || texture_ == 0) return false;
+    if (!hasFrame_ || display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT) return false;
     if (eglGetCurrentContext() != context_ && eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE) return false;
+    ScopedGLState restoreState;
+    if (hasHardwareFrame_ && hwColorTexture_ && hardwareFrameWidth_ && hardwareFrameHeight_) {
+        flipTextureY_ = false;
+        const bool presented = drawCached(shaderFlags, aspectMode, hwColorTexture_,
+                                           hardwareFrameWidth_, hardwareFrameHeight_);
+        flipTextureY_ = true;
+        return presented;
+    }
+    if (texture_ == 0) return false;
     return drawCached(shaderFlags, aspectMode);
 }
 
-bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode) {
+bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode,
+                              GLuint sourceTexture, unsigned sourceWidth, unsigned sourceHeight) {
     eglQuerySurface(display_, surface_, EGL_WIDTH, &surfaceWidth_);
     eglQuerySurface(display_, surface_, EGL_HEIGHT, &surfaceHeight_);
     if (surfaceWidth_ <= 0 || surfaceHeight_ <= 0) return false;
@@ -571,13 +581,18 @@ bool GlesRenderer::drawCached(unsigned shaderFlags, unsigned aspectMode) {
          halfW,  halfH, 1.0f, topTexY
     };
 
+    const GLuint inputTexture = sourceTexture ? sourceTexture : texture_;
+    const unsigned inputWidth = sourceTexture ? sourceWidth : textureWidth_;
+    const unsigned inputHeight = sourceTexture ? sourceHeight : textureHeight_;
+    if (!inputTexture || !inputWidth || !inputHeight) return false;
+
     glUseProgram(program_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, texture_);
+    glBindTexture(GL_TEXTURE_2D, inputTexture);
     glUniform1i(samplerLoc_, 0);
     glUniform1i(shaderFlagsLoc_, static_cast<GLint>(shaderFlags));
-    glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(textureWidth_),
-                1.0f / static_cast<float>(textureHeight_));
+    glUniform2f(inverseSizeLoc_, 1.0f / static_cast<float>(inputWidth),
+                1.0f / static_cast<float>(inputHeight));
 
     glBindVertexArray(vertexArray_);
     glBindBuffer(GL_ARRAY_BUFFER, vertexBuffer_);
@@ -626,6 +641,8 @@ void GlesRenderer::shutdown() {
     hwFramebufferWidth_ = hwFramebufferHeight_ = hwFramebufferScale_ = 0;
     textureWidth_ = textureHeight_ = 0;
     hasFrame_ = false;
+    hasHardwareFrame_ = false;
+    hardwareFrameWidth_ = hardwareFrameHeight_ = 0;
     surfaceWidth_ = surfaceHeight_ = 0;
     rgba_.clear();
     bgraUploadSupported_ = false;
