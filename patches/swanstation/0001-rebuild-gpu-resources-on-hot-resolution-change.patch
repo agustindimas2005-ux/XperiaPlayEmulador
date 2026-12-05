@@ -1,7 +1,7 @@
 diff --git a/src/libretro/libretro_host_interface.cpp b/src/libretro/libretro_host_interface.cpp
 --- a/src/libretro/libretro_host_interface.cpp
 +++ b/src/libretro/libretro_host_interface.cpp
-@@ -1583,9 +1583,11 @@ void HostInterface::UpdateSettings()
+@@ -1583,6 +1583,11 @@ void HostInterface::UpdateSettings()
          UpdateGeometry();
        }
  
