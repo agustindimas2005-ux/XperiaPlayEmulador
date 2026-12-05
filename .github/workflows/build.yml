@@ -2,7 +2,7 @@ name: Compilar APK Xperia Play Emu - recuperación de video
 
 on:
   push:
-    branches: [ "main", "joystick-shader-system-experiment", "joystick-shader-system-fix", "cleanup-autosave-rgb32", "x2-fxaa-optimized", "base144-fxaa152-rework", "perf-x2-fxaa-audio-buffer", "shaders-menu-gamepad-editor", "crt-shaders-aspect-ratio", "paused-redraw-audio-eq-scanlines", "xvee-resolution-color-fixes", "xvee-neon2x-integrated", "xperia-custom-gpu-engine" ]
+    branches: [ "main", "joystick-shader-system-experiment", "joystick-shader-system-fix", "cleanup-autosave-rgb32", "x2-fxaa-optimized", "base144-fxaa152-rework", "perf-x2-fxaa-audio-buffer", "shaders-menu-gamepad-editor", "crt-shaders-aspect-ratio", "paused-redraw-audio-eq-scanlines", "xvee-resolution-color-fixes", "xvee-neon2x-integrated", "xperia-custom-gpu-engine", "duckstation-swanstation-migration" ]
   workflow_dispatch:
 
 jobs:
@@ -52,7 +52,7 @@ jobs:
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
           $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "system-images;android-10;default;armeabi-v7a" || true
 
-      - name: Compilar núcleo PCSX-ReARMed modificado para Android ARM64
+      - name: Compilar SwanStation DuckStation-derived core para Android ARM64
         shell: bash
         run: |
           set -euo pipefail
@@ -60,46 +60,28 @@ jobs:
           TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os"
-          git clone --depth 1 --recurse-submodules https://github.com/notaz/pcsx_rearmed.git /tmp/pcsx_rearmed
-          cd /tmp/pcsx_rearmed
-          python3 - <<'PY'
-          from pathlib import Path
-          p = Path("plugins/gpu_neon/psx_gpu_if.c")
-          s = p.read_text()
-          old1 = "gpu.screen.src_y, gpu.screen.hres, vres);"
-          new1 = "gpu.screen.src_y, max(gpu.screen.hres, gpu.screen.w), vres);"
-          old2 = "x, y, screen->hres, vres);"
-          new2 = "x, y, max(screen->hres, screen->w), vres);"
-          if s.count(old1) != 1 or s.count(old2) != 1:
-              raise SystemExit(f"Unexpected upstream source: first={s.count(old1)}, second={s.count(old2)}")
-          s = s.replace(old1, new1, 1).replace(old2, new2, 1)
-          p.write_text(s)
-          PY
-          git diff --check
-          echo "Renderer source changes:"
-          git diff -- plugins/gpu_neon/psx_gpu_if.c
-          # Android Bionic integra pthread en libc; no existe una biblioteca separada -lpthread.
-          sed -i 's/^LIBPTHREAD := -lpthread$/LIBPTHREAD :=/' Makefile.libretro
-          make -f Makefile.libretro -j2 platform=unix \
+          git clone --recurse-submodules https://github.com/libretro/swanstation.git /tmp/swanstation
+          cd /tmp/swanstation
+          git checkout 631f0fb31b809e0f889d7c551fe695788e39c1d3
+          git submodule update --init --recursive
+          test "$(git rev-parse HEAD)" = "631f0fb31b809e0f889d7c551fe695788e39c1d3"
+          # Android Bionic incorpora pthread y no ofrece librt independiente.
+          sed -i 's/ -lrt//g; s/ -lpthread//g' Makefile.libretro
+          make -f Makefile.libretro -j2 platform=unix CPU_ARCH=aarch64 \
             CC="$TOOLCHAIN/aarch64-linux-android29-clang" \
             CXX="$TOOLCHAIN/aarch64-linux-android29-clang++" \
             AR="$TOOLCHAIN/llvm-ar" \
             RANLIB="$TOOLCHAIN/llvm-ranlib" \
-            STRIP="$TOOLCHAIN/llvm-strip" \
-            HAVE_PHYSICAL_CDROM=0 USE_ASYNC_CDROM=0 \
-            USE_ASYNC_GPU=0 USE_ASYNC_SPU=0 \
-            DYNAREC=ari64 LIBPTHREAD=
-          test -s pcsx_rearmed_libretro.so
-          "$TOOLCHAIN/llvm-readelf" -h pcsx_rearmed_libretro.so | grep -q 'AArch64'
-          cp pcsx_rearmed_libretro.so "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so"
-          # Preservar el código fuente exacto utilizado para esta compilación.
-          tar --exclude='.git' -czf "$GITHUB_WORKSPACE/pcsx-rearmed-source-modified.tar.gz" -C /tmp pcsx_rearmed
-          # Copiar kernel y ramdisk de Android 2.3.3 (API 10) si están disponibles.
+            LINK_STATIC_LIBCPLUSPLUS=1
+          test -s swanstation_libretro.so
+          "$TOOLCHAIN/llvm-readelf" -h swanstation_libretro.so | grep -q 'AArch64'
+          cp swanstation_libretro.so "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libswanstation.so"
+          tar --exclude='.git' -czf "$GITHUB_WORKSPACE/swanstation-source-pinned.tar.gz" .
           SYS_DIR="$ANDROID_HOME/system-images/android-10/default/armeabi-v7a"
           if [ -f "$SYS_DIR/kernel-qemu" ]; then cp "$SYS_DIR/kernel-qemu" "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"; fi
           if [ -f "$SYS_DIR/ramdisk.img" ]; then cp "$SYS_DIR/ramdisk.img" "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"; fi
-          ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libpcsx_rearmed.so"
-          ls -lh "$GITHUB_WORKSPACE/pcsx-rearmed-source-modified.tar.gz"
+          ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libswanstation.so"
+          ls -lh "$GITHUB_WORKSPACE/swanstation-source-pinned.tar.gz"
 
       - name: Configurar Gradle 8.5 oficial
         uses: gradle/actions/setup-gradle@v4
@@ -120,8 +102,8 @@ jobs:
           name: XperiaPlayEmu-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Subir fuente exacta del núcleo modificado
+      - name: Subir fuente exacta de SwanStation
         uses: actions/upload-artifact@v4
         with:
-          name: PCSX-ReARMed-Source-Modified
-          path: pcsx-rearmed-source-modified.tar.gz
+          name: SwanStation-Source-Pinned
+          path: swanstation-source-pinned.tar.gz
