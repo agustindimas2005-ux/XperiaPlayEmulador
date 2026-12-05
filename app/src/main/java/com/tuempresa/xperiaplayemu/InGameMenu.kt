@@ -254,9 +254,10 @@ object InGameMenu {
                             "Saturación — Colores intensos",
                             "Niebla — Atmósfera de terror",
                             "CRT PVM — Monitor profesional",
-                            "CRT Sony 2000 — Rejilla clásica"
+                            "CRT Sony 2000 — Rejilla clásica",
+                            "XVEE — Reconstrucción inteligente (ligera)"
                         )
-                        val bits = intArrayOf(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048)
+                        val bits = intArrayOf(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096)
                         val checked = BooleanArray(bits.size) { (shaderFlags and bits[it]) != 0 }
                         var pendingFlags = shaderFlags
                         AlertDialog.Builder(activity)
@@ -268,7 +269,14 @@ object InGameMenu {
                                 shaderFlags = pendingFlags
                                 prefs.edit().putInt("ps1_shader_flags", shaderFlags).putBoolean("ps1_fxaa", (shaderFlags and 1) != 0).apply()
                                 onShaderFlagsChanged(shaderFlags)
-                                Toast.makeText(activity, "Filtros gráficos actualizados.", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(
+                                    activity,
+                                    if ((shaderFlags and 4096) != 0)
+                                        "XVEE aplicado: reconstrucción ligera activada. Si notas pérdida de fluidez, desactívalo."
+                                    else
+                                        "Filtros gráficos actualizados.",
+                                    Toast.LENGTH_LONG
+                                ).show()
                                 onHideBars()
                             }
                             .setNegativeButton("Cancelar") { _, _ -> onHideBars() }
