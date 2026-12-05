@@ -344,6 +344,8 @@ bool GlesRenderer::render(const void* data, unsigned width, unsigned height, siz
     const void* uploadData = directBgra ? data : static_cast<const void*>(rgba_.data());
 
     glBindTexture(GL_TEXTURE_2D, texture_);
+    if (width > hwFramebufferWidth_ || height > hwFramebufferHeight_)
+        return eglSwapBuffers(display_, surface_) == EGL_TRUE;
     if (textureWidth_ != width || textureHeight_ != height) {
         glTexImage2D(GL_TEXTURE_2D, 0, static_cast<GLint>(internalFormat),
                      static_cast<GLsizei>(width), static_cast<GLsizei>(height),
@@ -414,15 +416,15 @@ GLuint GlesRenderer::hardwareFramebuffer(int scale) {
 
 bool GlesRenderer::presentHardwareFrame(unsigned width, unsigned height,
                                         unsigned shaderFlags, unsigned aspectMode) {
-    if (display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT ||
-        !hwFramebuffer_ || !width || !height ||
-        width > hwFramebufferWidth_ || height > hwFramebufferHeight_)
+    if (display_ == EGL_NO_DISPLAY || surface_ == EGL_NO_SURFACE || context_ == EGL_NO_CONTEXT || !width || !height)
         return false;
     if (eglGetCurrentContext() != context_ &&
         eglMakeCurrent(display_, surface_, surface_, context_) != EGL_TRUE)
         return false;
 
-    glBindFramebuffer(GL_FRAMEBUFFER, hwFramebuffer_);
+    if (!hwFramebuffer_)
+        return eglSwapBuffers(display_, surface_) == EGL_TRUE;
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, hwFramebuffer_);
     glBindTexture(GL_TEXTURE_2D, texture_);
     if (textureWidth_ != width || textureHeight_ != height) {
         glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 0, 0, width, height, 0);
