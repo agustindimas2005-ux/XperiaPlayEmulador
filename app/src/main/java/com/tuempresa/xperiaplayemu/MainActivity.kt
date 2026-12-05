@@ -47,8 +47,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setAnalogMode(enabled: Boolean)
     external fun getAnalogMode(): Boolean
     external fun setRGB32Output(enabled: Boolean)
-    external fun isEnhancedResolutionAvailable(): Boolean
-    external fun setEnhancedResolution(enabled: Boolean)
+    external fun setInternalResolutionScale(scale: Int)
     external fun setShaderFlags(flags: Int)
     external fun setAspectRatioMode(mode: Int)
     external fun setAudioEqBand(band: Int, gainDb: Float)
@@ -73,7 +72,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var vibrateEnabled = false
     private var analogEnabled = true
     private var rgb32Enabled = false
-    private var enhancedResolutionEnabled = false
+    private var internalResolutionScale = 1
     private var shaderFlags = 0
     private var aspectRatioMode = 0
     private var audioEqGains = FloatArray(5) { 0f }
@@ -118,7 +117,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 .apply()
         }
         rgb32Enabled = prefs.getBoolean("ps1_rgb32", true)
-        enhancedResolutionEnabled = prefs.getBoolean("ps1_enhanced_resolution_2x", false)
+        internalResolutionScale = prefs.getInt("ps1_internal_resolution_scale", if (prefs.getBoolean("ps1_enhanced_resolution_2x", false)) 2 else 1).coerceIn(1, 5)
         shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
         audioEqGains = FloatArray(5) { index -> prefs.getFloat("ps1_audio_eq_$index", 0f).coerceIn(-12f, 12f) }
@@ -126,7 +125,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         // Configurar opciones antes de iniciar el core.
         setRGB32Output(rgb32Enabled)
-        setEnhancedResolution(enhancedResolutionEnabled)
+        setInternalResolutionScale(internalResolutionScale)
         setShaderFlags(shaderFlags)
         setAspectRatioMode(aspectRatioMode)
         audioEqGains.forEachIndexed { index, gain -> setAudioEqBand(index, gain) }
@@ -221,7 +220,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     setRGB32Output(it)
                 },
 
-                enhancedResolutionAvailable = isEnhancedResolutionAvailable(),
+                initialInternalResolutionScale = internalResolutionScale,
                 initialShaderFlags = shaderFlags,
                 initialAspectRatio = aspectRatioMode,
                 initialAudioEqGains = audioEqGains.copyOf(),
@@ -248,13 +247,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     shaderFlags = it
                     setShaderFlags(it)
                 },
-                onEnhancedResolutionChanged = {
-                    enhancedResolutionEnabled = it
+                onInternalResolutionScaleChanged = { scale ->
+                    internalResolutionScale = scale.coerceIn(1, 5)
                     getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
                         .edit()
-                        .putBoolean("ps1_enhanced_resolution_2x", it)
+                        .putInt("ps1_internal_resolution_scale", internalResolutionScale)
                         .apply()
-                    setEnhancedResolution(it)
+                    setInternalResolutionScale(internalResolutionScale)
                 },
 
                 onQuickSave = { requestQuickState(1) },
