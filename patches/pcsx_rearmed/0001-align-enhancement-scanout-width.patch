@@ -1,0 +1,25 @@
+diff --git a/plugins/gpu_neon/psx_gpu_if.c b/plugins/gpu_neon/psx_gpu_if.c
+index 0000000..0000000 100644
+--- a/plugins/gpu_neon/psx_gpu_if.c
++++ b/plugins/gpu_neon/psx_gpu_if.c
+@@ -125,7 +125,10 @@ void renderer_update_caches(int x, int y, int w, int h, int state_changed)
+       if (gpu.screen.y < 0)
+         vres -= gpu.screen.y;
+       memset(egpu.enhancement_scanouts, 0, sizeof(egpu.enhancement_scanouts));
+       egpu.enhancement_scanout_eselect = 0;
++      /* Keep the registered scanout width consistent with
++       * sync_enhancement_buffers(), which also accounts for screen.w. */
+       update_enhancement_buf_scanouts(&egpu,
+-        gpu.screen.src_x, gpu.screen.src_y, gpu.screen.hres, vres);
++        gpu.screen.src_x, gpu.screen.src_y,
++        max(gpu.screen.hres, gpu.screen.w), vres);
+       return;
+@@ -154,7 +157,10 @@ void renderer_notify_screen_change(const struct psx_gpu_screen *screen)
+ 
+   if (screen->y < 0)
+     vres -= screen->y;
+-  update_enhancement_buf_scanouts(&egpu, x, y, screen->hres, vres);
++  /* Match the width used when synchronizing enhanced VRAM scanouts. */
++  update_enhancement_buf_scanouts(&egpu, x, y,
++      max(screen->hres, screen->w), vres);
+ }
