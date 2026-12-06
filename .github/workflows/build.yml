@@ -1,8 +1,8 @@
-name: Compilar APK Xperia Play Emu - recuperación de video
+name: Compilar PS1 Emulator - SwanStation
 
 on:
   push:
-    branches: [ "main", "joystick-shader-system-experiment", "joystick-shader-system-fix", "cleanup-autosave-rgb32", "x2-fxaa-optimized", "base144-fxaa152-rework", "perf-x2-fxaa-audio-buffer", "shaders-menu-gamepad-editor", "crt-shaders-aspect-ratio", "paused-redraw-audio-eq-scanlines", "xvee-resolution-color-fixes", "xvee-neon2x-integrated", "xperia-custom-gpu-engine", "duckstation-swanstation-migration" ]
+    branches: [ "ps1-swanstation-clean-rebuild" ]
   workflow_dispatch:
 
 jobs:
@@ -47,10 +47,10 @@ jobs:
               make_png(s, s, f"app/src/main/res/{d}/ic_launcher.png")
           '
 
-      - name: Instalar NDK, CMake y paquetes QEMU ARM
+      - name: Instalar Android NDK y CMake
         run: |
           yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1" "system-images;android-10;default;armeabi-v7a" || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "ndk;26.1.10909125" "cmake;3.22.1"
 
       - name: Compilar SwanStation DuckStation-derived core para Android ARM64
         shell: bash
@@ -59,7 +59,6 @@ jobs:
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
           TOOLCHAIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a"
-          mkdir -p "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os"
           git clone --recurse-submodules https://github.com/libretro/swanstation.git /tmp/swanstation
           cd /tmp/swanstation
           git checkout 631f0fb31b809e0f889d7c551fe695788e39c1d3
@@ -116,9 +115,6 @@ jobs:
           "$TOOLCHAIN/llvm-readelf" -d swanstation_libretro.so | grep 'NEEDED'
           test -s "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libc++_shared.so"
           tar --exclude='.git' -czf "$GITHUB_WORKSPACE/swanstation-source-pinned.tar.gz" .
-          SYS_DIR="$ANDROID_HOME/system-images/android-10/default/armeabi-v7a"
-          if [ -f "$SYS_DIR/kernel-qemu" ]; then cp "$SYS_DIR/kernel-qemu" "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"; fi
-          if [ -f "$SYS_DIR/ramdisk.img" ]; then cp "$SYS_DIR/ramdisk.img" "$GITHUB_WORKSPACE/app/src/main/assets/xperia_os/"; fi
           ls -lh "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libswanstation.so"
           ls -lh "$GITHUB_WORKSPACE/swanstation-source-pinned.tar.gz"
 
@@ -138,7 +134,7 @@ jobs:
       - name: Subir APK lista para descargar
         uses: actions/upload-artifact@v4
         with:
-          name: XperiaPlayEmu-APK
+          name: PS1Emulator-APK
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Subir fuente exacta de SwanStation
