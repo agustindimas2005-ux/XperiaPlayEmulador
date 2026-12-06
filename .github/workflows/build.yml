@@ -81,17 +81,17 @@ jobs:
           start = data.index(marker)
           target = "gs->dma_max_slice_ticks = 100;"
           pos = data.find(target, start)
-          block_end = data.find("\\n  }", start)
+          block_end = data.find("\n  }", start)
           if pos < 0 or block_end < 0 or pos > block_end:
               raise SystemExit("No se pudo identificar el cuerpo del bloque Chrono Cross")
-          setting = "    gs->AddTrait(GameSettings::Trait::DisableTrueColor);\\n"
+          setting = "    gs->AddTrait(GameSettings::Trait::DisableTrueColor);\n"
           if setting.strip() in data[start:block_end]:
               raise SystemExit("El ajuste de Chrono Cross ya estaba aplicado")
           data = data[:pos] + setting + data[pos:]
           source.write_text(data)
           verified = source.read_text()
           start = verified.index(marker)
-          block_end = verified.index("\\n  }", start)
+          block_end = verified.index("\n  }", start)
           if "gs->AddTrait(GameSettings::Trait::DisableTrueColor);" not in verified[start:block_end]:
               raise SystemExit("La verificación del ajuste específico de Chrono Cross falló")
           print("Chrono Cross: ajuste específico aplicado y verificado.")
