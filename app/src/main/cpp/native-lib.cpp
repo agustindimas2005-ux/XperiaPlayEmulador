@@ -104,8 +104,6 @@ static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> activeAnalogMode(true);
 static std::atomic<bool> analogModeApplied(false);
 static std::atomic<int> ps1ColorDepth{24};
-static std::atomic<bool> neonEnhancementEnabled(false);
-static std::atomic<bool> neonEnhancementAvailable(false);
 static std::atomic<int> internalResolutionScale{1};
 static retro_hw_render_callback hwRenderCallback{};
 static std::atomic<bool> hwRenderActive{false};
@@ -275,81 +273,12 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
 
-        // Tipo de mando.
-        if (
-            strcmp(
-                var->key,
-                "pcsx_rearmed_pad1type"
-            ) == 0
-        ) {
-            // PCSX-ReARMed distingue "analog" (mando analógico genérico)
-            // de "dualshock" (DualShock con sticks analógicos). Para esta
-            // opción necesitamos seleccionar explícitamente DualShock.
-            var->value =
-                analogModeEnabled.load(std::memory_order_relaxed) ? "dualshock" : "standard";
-
-            return true;
-        }
-
-        // Salida de color RGB32.
-        if (
-            strcmp(
-                var->key,
-                "pcsx_rearmed_rgb32_output"
-            ) == 0
-        ) {
-            var->value =
-                ps1ColorDepth.load(std::memory_order_relaxed) == 16 ? "disabled" : "enabled";
-
-            return true;
-        }
-
-        // Resolución mejorada NEON 2X: solo disponible si el core
-        // registró esta opción (GPU NEON presente en la compilación).
-        if (
-            strcmp(
-                var->key,
-                "pcsx_rearmed_neon_enhancement_enable"
-            ) == 0 && neonEnhancementAvailable.load()
-        ) {
-            var->value =
-                neonEnhancementEnabled ? "enabled" : "disabled";
-            return true;
-        }
-
-        // Perfil de compatibilidad para Enhanced Resolution 2X:
-        // desactivar el speed hack de omitir el render principal y activar
-        // Texture Fixup para corregir coordenadas/texturas en el framebuffer 2X.
-        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_no_main") == 0) {
-            var->value = "disabled";
-            return true;
-        }
-        if (strcmp(var->key, "pcsx_rearmed_neon_enhancement_tex_adj_v2") == 0) {
-            var->value = "enabled";
-            return true;
-        }
-
         var->value = nullptr;
         return false;
     }
 
-    // RETRO_ENVIRONMENT_SET_VARIABLES
-    if (baseCmd == 16 && data) {
-        auto* variables = static_cast<retro_variable*>(data);
-        bool foundEnhancedResolution = false;
-        // Lista terminada en key == nullptr según la API Libretro.
-        for (size_t i = 0; i < 512 && variables[i].key; ++i) {
-            if (strcmp(
-                    variables[i].key,
-                    "pcsx_rearmed_neon_enhancement_enable"
-                ) == 0) {
-                foundEnhancedResolution = true;
-                break;
-            }
-        }
-        neonEnhancementAvailable.store(foundEnhancedResolution);
-        return true;
-    }
+    // SwanStation options are served directly by GET_VARIABLE above.
+    if (baseCmd == 16) return true;
 
     // RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE
     if (baseCmd == 17 && data) {
@@ -621,7 +550,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_getAnalogMode(
 
 
 // ---------------------------------------------------------
-// JNI: RESOLUCIÓN MEJORADA NEON 2X
+// JNI: RESOLUCIÓN INTERNA DE SWANSTATION
 // ---------------------------------------------------------
 
 extern "C"
@@ -631,25 +560,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setInternalResolutionScale(
 ) {
     internalResolutionScale.store(std::clamp(static_cast<int>(scale), 1, 5), std::memory_order_relaxed);
     varUpdated.store(true, std::memory_order_release);
-}
-
-extern "C"
-JNIEXPORT jboolean JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_isEnhancedResolutionAvailable(
-    JNIEnv*, jobject
-) {
-    return neonEnhancementAvailable.load() ? JNI_TRUE : JNI_FALSE;
-}
-
-extern "C"
-JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setEnhancedResolution(
-    JNIEnv*, jobject, jboolean enabled
-) {
-    // Se puede fijar antes de que el core registre sus opciones; si el core
-    // soporta NEON, leerá el valor durante retro_load_game().
-    neonEnhancementEnabled.store(enabled == JNI_TRUE);
-    varUpdated.store(true);
 }
 
 extern "C"
@@ -784,7 +694,6 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     }
 
     audioResetQueue();
-    neonEnhancementAvailable.store(false);
     analogModeApplied.store(false, std::memory_order_release);
     isRunning = true;
 
@@ -952,8 +861,8 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
             lastStatusMsg = "OK: Juego ejecutándose";
         }
 
-        // Usar el reloj real que anuncia el core: PCSX-ReARMed informa
-        // 60 Hz para NTSC y 50 Hz para PAL. No forzar 60 Hz a todos los juegos.
+        // Usar la frecuencia real que anuncia SwanStation: 60 Hz para NTSC
+        // y 50 Hz para PAL. No forzar 60 Hz a todos los juegos.
         double targetFps = 60.0;
         if (retro_get_system_av_info) {
             retro_system_av_info avInfo{};
