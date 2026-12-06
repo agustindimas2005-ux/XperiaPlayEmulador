@@ -8,7 +8,7 @@ enum class ControlId(val label: String, val retroId: Int, val isAnalog: Boolean 
     L1("L1", 10, false, true), R1("R1", 11, false, true),
     L2("L2", 12, false, true), R2("R2", 13, false, true),
     SELECT("SELECT", 2, false, true), START("START", 3, false, true),
-    XVEE_V2("XVEE V2", -99, false, true), MENU("⚙ AJUSTES", 14, false, true)
+MENU("⚙ AJUSTES", 14, false, true)
 }
 
 data class ControlItem(val id: ControlId, var cx: Float, var cy: Float, var scale: Float = 1.3f)
@@ -51,19 +51,6 @@ object GamepadRenderer {
                 fillP.color = Color.argb((a * 0.85f).toInt(), 230, 240, 255)
                 c.drawCircle(it.cx + pos.x * rad * 0.52f, it.cy + pos.y * rad * 0.52f, rad * 0.42f, fillP)
                 c.drawCircle(it.cx + pos.x * rad * 0.52f, it.cy + pos.y * rad * 0.52f, rad * 0.42f, strokeP)
-            }
-            ControlId.XVEE_V2 -> {
-                val active = pressed.contains(it.id.retroId)
-                val h = r * 0.90f
-                val w = r * 2.15f
-                val accent = if (active) Color.rgb(0, 230, 190) else Color.WHITE
-                cfg(active, a, sel, accent)
-                val rc = RectF(it.cx - w / 2f, it.cy - h / 2f, it.cx + w / 2f, it.cy + h / 2f)
-                c.drawRoundRect(rc, h / 2f, h / 2f, fillP)
-                c.drawRoundRect(rc, h / 2f, h / 2f, strokeP)
-                textP.textSize = h * 0.40f
-                textP.color = Color.argb(a, Color.red(accent), Color.green(accent), Color.blue(accent))
-                c.drawText("XVEE V2", it.cx, it.cy + h * 0.15f, textP)
             }
             else -> {
                 val isTrigger = (it.id == ControlId.L1 || it.id == ControlId.R1 || it.id == ControlId.L2 || it.id == ControlId.R2)
