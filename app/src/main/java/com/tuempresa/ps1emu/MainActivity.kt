@@ -48,7 +48,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setAnalogMode(enabled: Boolean)
     external fun getAnalogMode(): Boolean
     external fun setPS1ColorDepth(depth: Int)
-    external fun setDiagnosticGraphicsOptions(softwareRenderer: Boolean, pgxp: Boolean, pgxpDepthBuffer: Boolean, softwareReadbacks: Boolean, textureFilter: Int)
+    external fun setTextureFilter(textureFilter: Int)
     external fun setInternalResolutionScale(scale: Int)
     external fun setShaderFlags(flags: Int)
     external fun setAspectRatioMode(mode: Int)
@@ -73,11 +73,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var vibrateEnabled = false
     private var analogEnabled = true
     private var ps1ColorDepth = 0
-    private var diagnosticSoftwareRenderer = false
-    private var diagnosticPGXP = false
-    private var diagnosticPGXPDepthBuffer = false
-    private var diagnosticSoftwareReadbacks = false
-    private var diagnosticTextureFilter = 0
+    private var textureFilter = 0
     private var internalResolutionScale = 1
     private var shaderFlags = 0
     private var aspectRatioMode = 0
@@ -113,15 +109,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         }
         analogEnabled = prefs.getBoolean("ps1_analog", false)
         internalResolutionScale = prefs.getInt("ps1_internal_resolution_scale", if (prefs.getBoolean("ps1_enhanced_resolution_2x", false)) 2 else 1).coerceIn(1, 5)
-        shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
+        shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0) and 8192.inv()
+        prefs.edit().putInt("ps1_shader_flags", shaderFlags).remove("ps1_diag_software_renderer").remove("ps1_diag_pgxp").remove("ps1_diag_pgxp_depth").remove("ps1_diag_readbacks").remove("ps1_diag_texture_filter").remove("ps1_diag_alpha_filter").apply()
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
         audioEqGains = FloatArray(5) { index -> prefs.getFloat("ps1_audio_eq_$index", 0f).coerceIn(-12f, 12f) }
         audioLimiterEnabled = prefs.getBoolean("ps1_audio_limiter", true)
-        diagnosticSoftwareRenderer = prefs.getBoolean("ps1_diag_software_renderer", false)
-        diagnosticPGXP = prefs.getBoolean("ps1_diag_pgxp", false)
-        diagnosticPGXPDepthBuffer = prefs.getBoolean("ps1_diag_pgxp_depth", false)
-        diagnosticSoftwareReadbacks = prefs.getBoolean("ps1_diag_readbacks", false)
-        diagnosticTextureFilter = prefs.getInt("ps1_diag_texture_filter", if (prefs.getBoolean("ps1_diag_alpha_filter", false)) 2 else 0).coerceIn(0, 6)
+        textureFilter = prefs.getInt("ps1_texture_filter", 0).coerceIn(0, 6)
 
         // Configurar opciones antes de iniciar el core.
         setInternalResolutionScale(internalResolutionScale)
@@ -129,7 +122,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setAspectRatioMode(aspectRatioMode)
         audioEqGains.forEachIndexed { index, gain -> setAudioEqBand(index, gain) }
         setAudioLimiterEnabled(audioLimiterEnabled)
-        setDiagnosticGraphicsOptions(diagnosticSoftwareRenderer, diagnosticPGXP, diagnosticPGXPDepthBuffer, diagnosticSoftwareReadbacks, diagnosticTextureFilter)
+        setTextureFilter(textureFilter)
 
         InGameMenu.applyNotchMode(
             this,
@@ -143,7 +136,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         txtOverlay = findViewById(R.id.txt_emu_overlay)
         gamepadView = findViewById(R.id.gamepad_overlay)
 
-        gamepadView.xveeV2Enabled = (shaderFlags and 8192) != 0
 
         gamepadView.globalAlpha =
             prefs.getInt("opacity", 75) / 100f
@@ -153,22 +145,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
         gamePath = intent.getStringExtra("GAME_PATH") ?: ""
-
-        // Perfil de compatibilidad para Chrono Cross: BilinearBinAlpha elimina los
-        // bordes alfa cuadrados de las sombras según la prueba confirmada por el usuario.
-        // Solo se aplica automáticamente si nunca eligió un filtro manualmente.
-        if (isChronoCrossGame(gamePath) &&
-            !prefs.contains("ps1_diag_texture_filter") &&
-            !prefs.getBoolean("ps1_diag_alpha_filter", false)) {
-            diagnosticTextureFilter = 2 // BilinearBinAlpha
-            setDiagnosticGraphicsOptions(
-                diagnosticSoftwareRenderer,
-                diagnosticPGXP,
-                diagnosticPGXPDepthBuffer,
-                diagnosticSoftwareReadbacks,
-                diagnosticTextureFilter
-            )
-        }
 
         // La preferencia de color pertenece a este juego. Cada título nuevo
         // empieza en OFF (predeterminado de SwanStation) si no tiene elección.
@@ -236,42 +212,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 },
 
                 initialColorDepth = ps1ColorDepth,
-                initialDiagnosticSoftwareRenderer = diagnosticSoftwareRenderer,
-                initialDiagnosticPGXP = diagnosticPGXP,
-                initialDiagnosticPGXPDepthBuffer = diagnosticPGXPDepthBuffer,
-                initialDiagnosticSoftwareReadbacks = diagnosticSoftwareReadbacks,
-                initialDiagnosticTextureFilter = diagnosticTextureFilter,
-                onDiagnosticGraphicsChanged = { software, pgxp, depth, readbacks, textureFilter ->
-                    val rendererNeedsRestart = software != diagnosticSoftwareRenderer
-                    val readbacksNeedRestart = readbacks != diagnosticSoftwareReadbacks
-                    diagnosticSoftwareRenderer = software
-                    diagnosticPGXP = pgxp
-                    diagnosticPGXPDepthBuffer = depth
-                    diagnosticSoftwareReadbacks = readbacks
-                    diagnosticTextureFilter = textureFilter.coerceIn(0, 6)
+                initialTextureFilter = textureFilter,
+                onTextureFilterChanged = { selected ->
+                    textureFilter = selected.coerceIn(0, 6)
                     getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE).edit()
-                        .putBoolean("ps1_diag_software_renderer", software)
-                        .putBoolean("ps1_diag_pgxp", pgxp)
-                        .putBoolean("ps1_diag_pgxp_depth", depth)
-                        .putBoolean("ps1_diag_readbacks", readbacks)
-                        .putInt("ps1_diag_texture_filter", diagnosticTextureFilter)
-                        .apply()
-                    setDiagnosticGraphicsOptions(software, pgxp, depth, readbacks, diagnosticTextureFilter)
-                    if (rendererNeedsRestart || readbacksNeedRestart) {
-                        AlertDialog.Builder(this)
-                            .setTitle("Reinicio necesario")
-                            .setMessage("El cambio de renderizador o de lecturas VRAM necesita recargar el core. ¿Reiniciar ahora para aplicar todas las opciones?")
-                            .setPositiveButton("Reiniciar ahora") { _, _ ->
-                                val accepted = requestGameReset()
-                                Toast.makeText(this, if (accepted) "Aplicando opciones y reiniciando…" else "No se pudo solicitar el reinicio.", Toast.LENGTH_LONG).show()
-                            }
-                            .setNegativeButton("Después") { _, _ ->
-                                Toast.makeText(this, "Opciones guardadas. El renderizador/readbacks se aplicarán al reiniciar el juego.", Toast.LENGTH_LONG).show()
-                            }
-                            .show()
-                    } else {
-                        Toast.makeText(this, "PGXP y filtro actualizados. Comprueba el resultado en el juego.", Toast.LENGTH_SHORT).show()
-                    }
+                        .putInt("ps1_texture_filter", textureFilter).apply()
+                    setTextureFilter(textureFilter)
                 },
                 onColorDepthChanged = { depth ->
                     ps1ColorDepth = depth
@@ -323,20 +269,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     hideSystemBars()
                 }
             )
-        }
-
-        gamepadView.onXveeToggle = { enabled ->
-            shaderFlags = if (enabled) shaderFlags or 8192 else shaderFlags and 8192.inv()
-            getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE).edit()
-                .putInt("ps1_shader_flags", shaderFlags)
-                .putBoolean("ps1_fxaa", (shaderFlags and 1) != 0)
-                .apply()
-            setShaderFlags(shaderFlags)
-            Toast.makeText(
-                this,
-                if (enabled) "XVEE Ligero V2 activado" else "XVEE Ligero V2 desactivado",
-                Toast.LENGTH_SHORT
-            ).show()
         }
 
         gamepadView.onButtonEvent = { id, pr ->
@@ -409,18 +341,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 txtScale.text = "${item.id.label} | Tamaño: ${(item.scale * 100).toInt()}%"
             }
         }
-    }
-
-    private fun isChronoCrossGame(path: String): Boolean {
-        val fileName = File(path).name.uppercase()
-        val serials = arrayOf(
-            "SLPM-87395", "SLPM-87396",
-            "SLPS-02364", "SLPS-02365",
-            "SLPS-02777", "SLPS-02778",
-            "SLPS-91464", "SLPS-91465",
-            "SLUS-01041", "SLUS-01080"
-        )
-        return fileName.contains("CHRONO CROSS") || serials.any { fileName.contains(it) }
     }
 
     private fun colorPreferenceKey(path: String): String {
