@@ -21,6 +21,26 @@ replace_once(
         filter == GPUTextureFilter::xBR)"""
 )
 
+# DuckStation also selects sprite mode inside the flipped-quad UV fixup.
+# Without this, high-resolution 2D quads take the fixup branch but keep the
+# previous batch filter, so the independent sprite filter is silently skipped.
+replace_once(
+    "src/core/gpu_hw.cpp",
+    """    vertices[3].v++;
+  }
+}
+
+void GPU_HW::ComputePolygonUVLimits""",
+    """    vertices[3].v++;
+  }
+
+  if (m_allow_sprite_mode)
+    SetBatchSpriteMode(zero_dudy && zero_dvdx);
+}
+
+void GPU_HW::ComputePolygonUVLimits"""
+)
+
 # Untextured polygons and lines must leave sprite mode before their batch is submitted.
 replace_once(
     "src/core/gpu_hw.cpp",
