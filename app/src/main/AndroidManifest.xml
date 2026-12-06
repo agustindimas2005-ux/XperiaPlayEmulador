@@ -11,7 +11,7 @@
         android:extractNativeLibs="true"
         android:requestLegacyExternalStorage="true"
         android:icon="@mipmap/ic_launcher"
-        android:label="Xperia Play Emu"
+        android:label="PS1 Emulator"
         android:theme="@style/Theme.AppCompat.NoActionBar">
 
         <activity
