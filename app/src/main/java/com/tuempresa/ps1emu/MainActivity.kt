@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun getAnalogMode(): Boolean
     external fun setPS1ColorDepth(depth: Int)
     external fun setTextureFilter(textureFilter: Int)
+    external fun setSpriteTextureFilter(textureFilter: Int)
     external fun setInternalResolutionScale(scale: Int)
     external fun setShaderFlags(flags: Int)
     external fun setAspectRatioMode(mode: Int)
@@ -74,6 +75,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var analogEnabled = true
     private var ps1ColorDepth = 0
     private var textureFilter = 0
+    private var spriteTextureFilter = 0
     private var internalResolutionScale = 1
     private var shaderFlags = 0
     private var aspectRatioMode = 0
@@ -115,6 +117,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         audioEqGains = FloatArray(5) { index -> prefs.getFloat("ps1_audio_eq_$index", 0f).coerceIn(-12f, 12f) }
         audioLimiterEnabled = prefs.getBoolean("ps1_audio_limiter", true)
         textureFilter = prefs.getInt("ps1_texture_filter", 0).coerceIn(0, 6)
+        spriteTextureFilter = prefs.getInt("ps1_sprite_texture_filter", 0).coerceIn(0, 6)
 
         // Configurar opciones antes de iniciar el core.
         setInternalResolutionScale(internalResolutionScale)
@@ -123,6 +126,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         audioEqGains.forEachIndexed { index, gain -> setAudioEqBand(index, gain) }
         setAudioLimiterEnabled(audioLimiterEnabled)
         setTextureFilter(textureFilter)
+        setSpriteTextureFilter(spriteTextureFilter)
 
         InGameMenu.applyNotchMode(
             this,
@@ -218,6 +222,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE).edit()
                         .putInt("ps1_texture_filter", textureFilter).apply()
                     setTextureFilter(textureFilter)
+                },
+                initialSpriteTextureFilter = spriteTextureFilter,
+                onSpriteTextureFilterChanged = { selected ->
+                    spriteTextureFilter = selected.coerceIn(0, 6)
+                    getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE).edit()
+                        .putInt("ps1_sprite_texture_filter", spriteTextureFilter).apply()
+                    setSpriteTextureFilter(spriteTextureFilter)
                 },
                 onColorDepthChanged = { depth ->
                     ps1ColorDepth = depth
