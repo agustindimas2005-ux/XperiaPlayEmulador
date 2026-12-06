@@ -1,34 +1,22 @@
 diff --git a/src/core/gpu_hw.h b/src/core/gpu_hw.h
 --- a/src/core/gpu_hw.h
 +++ b/src/core/gpu_hw.h
-@@ -361,8 +361,9 @@ protected:
-   /// Returns true if alpha blending should be enabled for drawing the current batch.
-   ALWAYS_INLINE bool UseAlphaBlending(GPUTransparencyMode transparency_mode, BatchRenderMode render_mode) const
-   {
+@@ -364,2 +364,3 @@
 -    if (m_texture_filtering == GPUTextureFilter::Bilinear || m_texture_filtering == GPUTextureFilter::JINC2 ||
 -        m_texture_filtering == GPUTextureFilter::xBR)
 +    const GPUTextureFilter filter = GetBatchTextureFilter();
 +    if (filter == GPUTextureFilter::Bilinear || filter == GPUTextureFilter::JINC2 ||
 +        filter == GPUTextureFilter::xBR)
-       return true;
-     if (transparency_mode == GPUTransparencyMode::Disabled || render_mode == BatchRenderMode::OnlyOpaque)
-       return false;
 diff --git a/src/core/gpu_hw.cpp b/src/core/gpu_hw.cpp
 --- a/src/core/gpu_hw.cpp
 +++ b/src/core/gpu_hw.cpp
-@@ -844,6 +844,8 @@ void GPU_HW::LoadVertices()
-  
+@@ -847,2 +847,4 @@
        if (textured && m_allow_sprite_mode)
          SetBatchSpriteMode(ClassifySpritePolygon(vertices.data(), num_vertices));
 +      else if (!textured)
 +        SetBatchSpriteMode(false);
-  
-       if (m_using_uv_limits && textured)
-         ComputePolygonUVLimits(vertices.data(), num_vertices);
-@@ -1040,5 +1042,6 @@ void GPU_HW::LoadVertices()
-  
+@@ -1043,3 +1045,4 @@
      case GPUPrimitive::Line:
      {
 +      SetBatchSpriteMode(false);
        if (m_batch.use_depth_buffer)
-         SetBatchDepthBuffer(false);
