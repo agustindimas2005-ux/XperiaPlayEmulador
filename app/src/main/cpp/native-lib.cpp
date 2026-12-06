@@ -106,6 +106,13 @@ static std::atomic<bool> analogModeApplied(false);
 // 0=OFF (SwanStation default), 16=PS1 15-bit output, 24=True Color, 32=XRGB8888.
 static std::atomic<int> ps1ColorDepth{0};
 static std::atomic<int> internalResolutionScale{1};
+// Opciones de diagnóstico gráfico configurables desde el menú durante el juego.
+// Renderer y readbacks se consultan al cargar el juego; PGXP/filtro pueden actualizarse en caliente.
+static std::atomic<bool> diagnosticSoftwareRenderer{false};
+static std::atomic<bool> diagnosticPGXP{false};
+static std::atomic<bool> diagnosticPGXPDepthBuffer{false};
+static std::atomic<bool> diagnosticSoftwareReadbacks{false};
+static std::atomic<bool> diagnosticAlphaEdgeFilter{false};
 static retro_hw_render_callback hwRenderCallback{};
 static std::atomic<bool> hwRenderActive{false};
 static std::atomic<unsigned> shaderFlags(0);
@@ -255,7 +262,19 @@ static bool core_environment(unsigned cmd, void *data) {
         }
 
         if (strcmp(var->key, "swanstation_GPU_Renderer") == 0) {
-            var->value = "OpenGL";
+            var->value = diagnosticSoftwareRenderer.load(std::memory_order_relaxed) ? "Software" : "OpenGL";
+            return true;
+        }
+        if (strcmp(var->key, "swanstation_GPU_PGXPEnable") == 0) {
+            var->value = diagnosticPGXP.load(std::memory_order_relaxed) ? "true" : "false";
+            return true;
+        }
+        if (strcmp(var->key, "swanstation_GPU_PGXPDepthBuffer") == 0) {
+            var->value = diagnosticPGXPDepthBuffer.load(std::memory_order_relaxed) ? "true" : "false";
+            return true;
+        }
+        if (strcmp(var->key, "swanstation_GPU_TextureFilter") == 0) {
+            var->value = diagnosticAlphaEdgeFilter.load(std::memory_order_relaxed) ? "BilinearBinAlpha" : "Nearest";
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_TrueColor") == 0) {
@@ -270,12 +289,8 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_UseSoftwareRendererForReadbacks") == 0) {
-            // DuckStation/SwanStation usan false como valor predeterminado.
-            // No forzar el renderizador software paralelo para lecturas VRAM:
-            // dejar que el core aplique su default (false), salvo que en el futuro
-            // se implemente una excepción específica y justificada por juego.
-            var->value = nullptr;
-            return false;
+            var->value = diagnosticSoftwareReadbacks.load(std::memory_order_relaxed) ? "true" : "false";
+            return true;
         }
         if (strcmp(var->key, "swanstation_GPU_ResolutionScale") == 0) {
             static thread_local char scaleValue[2];
@@ -609,6 +624,24 @@ Java_com_tuempresa_ps1emu_MainActivity_setAspectRatioMode(JNIEnv*, jobject, jint
 // 24-bit: True Color (8 bits por canal), transportado en XRGB8888.
 // 32-bit: salida XRGB8888; el core comparte la precisión RGB de 24-bit.
 // ---------------------------------------------------------
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_ps1emu_MainActivity_setDiagnosticGraphicsOptions(
+    JNIEnv*, jobject,
+    jboolean softwareRenderer,
+    jboolean pgxp,
+    jboolean pgxpDepthBuffer,
+    jboolean softwareReadbacks,
+    jboolean alphaEdgeFilter
+) {
+    diagnosticSoftwareRenderer.store(softwareRenderer == JNI_TRUE, std::memory_order_relaxed);
+    diagnosticPGXP.store(pgxp == JNI_TRUE, std::memory_order_relaxed);
+    diagnosticPGXPDepthBuffer.store(pgxpDepthBuffer == JNI_TRUE, std::memory_order_relaxed);
+    diagnosticSoftwareReadbacks.store(softwareReadbacks == JNI_TRUE, std::memory_order_relaxed);
+    diagnosticAlphaEdgeFilter.store(alphaEdgeFilter == JNI_TRUE, std::memory_order_relaxed);
+    varUpdated.store(true, std::memory_order_release);
+}
 
 extern "C"
 JNIEXPORT void JNICALL
