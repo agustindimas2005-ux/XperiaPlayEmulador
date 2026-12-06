@@ -9,7 +9,10 @@
     "libpng",
     "lunasvg",
     "libwebp",
-    "soundtouch",
+    {
+      "name": "soundtouch",
+      "features": [ "soundtouchdll" ]
+    },
     "zlib",
     "zstd"
   ]
