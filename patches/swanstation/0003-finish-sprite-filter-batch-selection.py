@@ -4,7 +4,7 @@ ROOT = Path(".")
 def replace_once(path, old, new):
     p = ROOT / path
     source = p.read_text()
-    if new in source:
+    if new and new in source:
         return
     if old not in source:
         raise RuntimeError(f"Expected SwanStation code marker not found in {path}: {old[:100]!r}")
