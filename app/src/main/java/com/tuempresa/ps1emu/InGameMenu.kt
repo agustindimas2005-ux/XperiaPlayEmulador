@@ -35,6 +35,12 @@ object InGameMenu {
         onAnalogChanged: (Boolean) -> Boolean,
         onVibrateChanged: (Boolean) -> Unit,
         initialColorDepth: Int,
+        initialDiagnosticSoftwareRenderer: Boolean,
+        initialDiagnosticPGXP: Boolean,
+        initialDiagnosticPGXPDepthBuffer: Boolean,
+        initialDiagnosticSoftwareReadbacks: Boolean,
+        initialDiagnosticAlphaEdgeFilter: Boolean,
+        onDiagnosticGraphicsChanged: (Boolean, Boolean, Boolean, Boolean, Boolean) -> Unit,
         onColorDepthChanged: (Int) -> Unit,
         initialInternalResolutionScale: Int,
         onInternalResolutionScaleChanged: (Int) -> Unit,
@@ -94,6 +100,7 @@ object InGameMenu {
             "💾 Guardar Estado Rápido",
             "📂 Cargar Estado Rápido",
             "🔁 Reiniciar Juego",
+            "🧪 Diagnóstico gráfico: sombras / transparencias",
         )
 
         val dialog = AlertDialog.Builder(activity)
@@ -332,6 +339,75 @@ object InGameMenu {
                     10 -> onQuickLoad()
 
                     11 -> onRestartGame()
+
+                    12 -> {
+                        val root = LinearLayout(activity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(28, 12, 28, 8)
+                        }
+                        val scroll = ScrollView(activity).apply { addView(root) }
+
+                        fun addNote(noteText: String) {
+                            root.addView(TextView(activity).apply {
+                                text = noteText
+                                textSize = 12f
+                                setPadding(0, 2, 0, 10)
+                            })
+                        }
+                        fun addToggle(labelText: String, checked: Boolean, noteText: String): CheckBox {
+                            val box = CheckBox(activity).apply {
+                                text = labelText
+                                isChecked = checked
+                                textSize = 14f
+                            }
+                            root.addView(box)
+                            addNote(noteText)
+                            return box
+                        }
+
+                        addNote("Prueba cada ajuste por separado en la misma zona de Chrono Cross. Guarda una partida antes de probar. Los cambios se conservan para los siguientes inicios.")
+                        val software = addToggle(
+                            "Renderizador Software (en lugar de Hardware/OpenGL)",
+                            initialDiagnosticSoftwareRenderer,
+                            "Cambia completamente la ruta de dibujo. REQUIERE reiniciar el core; no puede cambiarse realmente en caliente."
+                        )
+                        val pgxp = addToggle(
+                            "PGXP — Corrección de geometría",
+                            initialDiagnosticPGXP,
+                            "Activa la corrección de precisión de polígonos. Solo funciona con renderizador por hardware."
+                        )
+                        val depth = addToggle(
+                            "PGXP Depth Buffer",
+                            initialDiagnosticPGXPDepthBuffer,
+                            "Prueba la profundidad PGXP para descartar conflictos Z. Requiere PGXP activado y puede causar incompatibilidades."
+                        )
+                        val readbacks = addToggle(
+                            "Renderizador Software para lecturas VRAM",
+                            initialDiagnosticSoftwareReadbacks,
+                            "Ejecuta una ruta software paralela para lecturas de VRAM y efectos de framebuffer. REQUIERE reiniciar el core."
+                        )
+                        val alpha = addToggle(
+                            "Filtro bilineal sin mezcla de bordes (BinAlpha)",
+                            initialDiagnosticAlphaEdgeFilter,
+                            "No es un interruptor global de transparencia: prueba el filtrado de texturas que evita mezclar los bordes alfa."
+                        )
+
+                        AlertDialog.Builder(activity)
+                            .setTitle("Diagnóstico de gráficos")
+                            .setView(scroll)
+                            .setPositiveButton("Aplicar opciones") { _, _ ->
+                                onDiagnosticGraphicsChanged(
+                                    software.isChecked,
+                                    pgxp.isChecked,
+                                    depth.isChecked,
+                                    readbacks.isChecked,
+                                    alpha.isChecked
+                                )
+                                onHideBars()
+                            }
+                            .setNegativeButton("Cancelar") { _, _ -> onHideBars() }
+                            .show()
+                    }
 
                 }
 
