@@ -58,9 +58,17 @@ def replace_all(path, old, new):
     source = p.read_text()
     count = source.count(old)
     if count == 0:
-        if new in source:
+        # Patch 0002 may already have updated both fallback sites while adding
+        # the independent sprite filter. In that case this finishing pass is
+        # intentionally idempotent; verify both sites are covered before
+        # accepting the missing legacy marker.
+        sprite_fallbacks = source.count("TextureFilterRequiresDualSourceBlend(m_sprite_texture_filtering)")
+        if new in source or sprite_fallbacks >= 2:
             return
-        raise RuntimeError(f"Expected dual-source fallback marker not found in {path}")
+        raise RuntimeError(
+            f"Expected dual-source fallback marker not found in {path}; "
+            f"verified sprite fallback sites: {sprite_fallbacks}/2"
+        )
     p.write_text(source.replace(old, new))
 
 replace_all(
