@@ -12,6 +12,6 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "XperiaPlayEmu"
+rootProject.name = "PS1Emulator"
 include(":app")
 
