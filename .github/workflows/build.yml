@@ -83,8 +83,8 @@ jobs:
               if needle in line:
                   indent = line[:len(line) - len(line.lstrip())]
                   insertion = (
-                      indent + "// Chrono Cross: preserve native color for framebuffer-based soft shadows.\\n"
-                      + indent + "gs->AddTrait(GameSettings::Trait::DisableTrueColor);\\n"
+                      indent + "// Chrono Cross: preserve native color for framebuffer-based soft shadows.\n"
+                      + indent + "gs->AddTrait(GameSettings::Trait::DisableTrueColor);\n"
                   )
                   lines.insert(index, insertion)
                   break
