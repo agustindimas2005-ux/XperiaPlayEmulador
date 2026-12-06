@@ -607,17 +607,6 @@ Java_com_tuempresa_ps1emu_MainActivity_setPS1ColorDepth(
     varUpdated.store(true, std::memory_order_release);
 }
 
-// Compatibilidad JNI con versiones antiguas de la interfaz.
-extern "C"
-JNIEXPORT void JNICALL
-Java_com_tuempresa_ps1emu_MainActivity_setRGB32Output(
-    JNIEnv*, jobject, jboolean enabled
-) {
-    ps1ColorDepth.store(enabled == JNI_TRUE ? 24 : 16, std::memory_order_relaxed);
-    varUpdated.store(true, std::memory_order_release);
-}
-
-
 extern "C"
 JNIEXPORT jboolean JNICALL
 Java_com_tuempresa_ps1emu_MainActivity_requestStateOperation(
