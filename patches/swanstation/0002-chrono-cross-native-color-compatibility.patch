@@ -1,0 +1,16 @@
+diff --git a/src/libretro/libretro_game_settings.cpp b/src/libretro/libretro_game_settings.cpp
+--- a/src/libretro/libretro_game_settings.cpp
++++ b/src/libretro/libretro_game_settings.cpp
+@@ -530,6 +530,11 @@ std::unique_ptr<GameSettings::Entry> GetSettingsForGame(const std::string& game_code)
+       || game_code == "SLUS-01080" /* Chrono Cross (Disc 2/2) (NTSC-U) */
+      )
+   {
++    // Chrono Cross relies on PS1 framebuffer blending for its soft character
++    // shadows and related effects. SwanStation documents that True Color can
++    // break rendering in some games, so preserve the native 16-bit GPU path
++    // for every supported Chrono Cross disc/re-release while keeping the
++    // user's selected internal resolution and all other game settings.
++    gs->AddTrait(GameSettings::Trait::DisableTrueColor);
+     gs->dma_max_slice_ticks = 100;
+     gs->dma_halt_ticks = 150;
+     gs->AddTrait(GameSettings::Trait::ForceRecompilerICache);
