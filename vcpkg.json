@@ -1,0 +1,15 @@
+{
+  "name": "duckstation-android-arm64-deps",
+  "version-string": "1.0.0",
+  "dependencies": [
+    "cpuinfo",
+    "freetype",
+    "libjpeg-turbo",
+    "libpng",
+    "lunasvg",
+    "libwebp",
+    "soundtouch",
+    "zlib",
+    "zstd"
+  ]
+}
