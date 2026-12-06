@@ -108,6 +108,7 @@ static std::atomic<int> ps1ColorDepth{0};
 static std::atomic<int> internalResolutionScale{1};
 // Filtro de texturas SwanStation: Nearest es el valor nativo predeterminado.
 static std::atomic<int> textureFilter{0};
+static std::atomic<int> spriteTextureFilter{0};
 static retro_hw_render_callback hwRenderCallback{};
 static std::atomic<bool> hwRenderActive{false};
 static std::atomic<unsigned> shaderFlags(0);
@@ -256,13 +257,16 @@ static bool core_environment(unsigned cmd, void *data) {
             return false;
         }
 
-        if (strcmp(var->key, "swanstation_GPU_TextureFilter") == 0) {
-            // Valores exactos admitidos por el core SwanStation fijado en este proyecto.
+        if (strcmp(var->key, "swanstation_GPU_TextureFilter") == 0 ||
+            strcmp(var->key, "swanstation_GPU_SpriteTextureFilter") == 0) {
+            // Ambos selectores usan la misma lista de siete filtros del core.
             static const char* const textureFilters[] = {
                 "Nearest", "Bilinear", "BilinearBinAlpha",
                 "JINC2", "JINC2BinAlpha", "xBR", "xBRBinAlpha"
             };
-            const int selected = std::clamp(textureFilter.load(std::memory_order_relaxed), 0, 6);
+            const bool sprite = (strcmp(var->key, "swanstation_GPU_SpriteTextureFilter") == 0);
+            const int selected = std::clamp(
+                (sprite ? spriteTextureFilter : textureFilter).load(std::memory_order_relaxed), 0, 6);
             var->value = textureFilters[selected];
             return true;
         }
@@ -616,6 +620,15 @@ Java_com_tuempresa_ps1emu_MainActivity_setTextureFilter(
     JNIEnv*, jobject, jint selectedFilter
 ) {
     textureFilter.store(std::clamp(static_cast<int>(selectedFilter), 0, 6), std::memory_order_relaxed);
+    varUpdated.store(true, std::memory_order_release);
+}
+
+extern "C"
+JNIEXPORT void JNICALL
+Java_com_tuempresa_ps1emu_MainActivity_setSpriteTextureFilter(
+    JNIEnv*, jobject, jint selectedFilter
+) {
+    spriteTextureFilter.store(std::clamp(static_cast<int>(selectedFilter), 0, 6), std::memory_order_relaxed);
     varUpdated.store(true, std::memory_order_release);
 }
 
