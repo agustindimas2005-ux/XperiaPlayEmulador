@@ -72,6 +72,10 @@ jobs:
           # Port puntual de la ruta de actualización de GPU: al cambiar
           # resolución en caliente, el core debe reconstruir framebuffer/VRAM.
           git apply "$GITHUB_WORKSPACE/patches/swanstation/0001-rebuild-gpu-resources-on-hot-resolution-change.patch"
+          # Separar el filtro de polígonos 3D del filtro de sprites 2D.
+          base64 -d "$GITHUB_WORKSPACE/patches/swanstation/0002-independent-3d-2d-texture-filtering.patch.gz.b64" | gzip -dc > /tmp/sprite-filter.patch
+          git apply --check /tmp/sprite-filter.patch
+          git apply /tmp/sprite-filter.patch
           # Android Bionic incorpora pthread y no ofrece librt independiente.
           sed -i 's/ -lrt//g; s/ -lpthread//g' Makefile.libretro
           make -f Makefile.libretro -j2 platform=unix CPU_ARCH=aarch64 \
