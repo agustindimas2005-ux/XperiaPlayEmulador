@@ -12,13 +12,6 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
     var onButtonEvent: ((Int, Boolean) -> Unit)? = null
     var onAnalogEvent: ((Int, Float, Float, Boolean) -> Unit)? = null
     var onMenuButtonClick: (() -> Unit)? = null
-    var onXveeToggle: ((Boolean) -> Unit)? = null
-    var xveeV2Enabled = false
-        set(value) {
-            field = value
-            if (value) pressed.add(ControlId.XVEE_V2.retroId) else pressed.remove(ControlId.XVEE_V2.retroId)
-            invalidate()
-        }
     var onEditToggle: ((Boolean) -> Unit)? = null
     var onItemSelected: ((ControlItem) -> Unit)? = null
 
@@ -52,7 +45,6 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
             ControlItem(ControlId.DPAD, w * 0.13f, h * 0.58f, s), ControlItem(ControlId.ACTIONS, w * 0.87f, h * 0.58f, s),
             ControlItem(ControlId.STICK_L, w * 0.29f, h * 0.76f, s), ControlItem(ControlId.STICK_R, w * 0.71f, h * 0.76f, s),
             ControlItem(ControlId.SELECT, w * 0.405f, h * 0.92f, s),
-            ControlItem(ControlId.XVEE_V2, w * 0.50f, h * 0.92f, 0.62f),
             ControlItem(ControlId.START, w * 0.595f, h * 0.92f, s)
         )
         items.clear()
@@ -154,10 +146,6 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
             if (it.id.isPill && abs(x - it.cx) <= r * 1.25f && abs(y - it.cy) <= r * 0.70f) {
                 when (it.id) {
                     ControlId.MENU -> onMenuButtonClick?.invoke()
-                    ControlId.XVEE_V2 -> {
-                        xveeV2Enabled = !xveeV2Enabled
-                        onXveeToggle?.invoke(xveeV2Enabled)
-                    }
                     else -> {
                         pointers[pid] = it.id to it.id.retroId
                         pressed.add(it.id.retroId)
