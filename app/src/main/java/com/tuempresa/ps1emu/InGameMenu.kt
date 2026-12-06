@@ -174,7 +174,7 @@ object InGameMenu {
                                 colorDepth = depths[selected]
                                 onColorDepthChanged(colorDepth)
                                 val note = when (colorDepth) {
-                                    0 -> "True Color queda desactivado y SwanStation conserva su comportamiento predeterminado."
+                                    0 -> "No se fuerza True Color: SwanStation aplica su valor predeterminado (actualmente desactivado)."
                                     16 -> "Color PS1 estándar con True Color desactivado. El core conserva su formato de transporte de imagen."
                                     24 -> "True Color utiliza 8 bits por canal y puede causar incompatibilidades en algunos juegos."
                                     else -> "Salida XRGB8888 de 32 bits; el core utiliza 24 bits RGB útiles."
