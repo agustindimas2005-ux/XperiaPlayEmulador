@@ -1,5 +1,7 @@
-# XperiaPlayEmulador
-Agustín Dimas
+# PS1 Emulator
 
+Emulador Android dedicado a PlayStation 1, con SwanStation como único núcleo Libretro.
 
-Rama experimental `crt-shaders-aspect-ratio`: selector de relación de aspecto 4:3 (predeterminado), 16:9 y pantalla completa; filtros FXAA, CRT, Sony Trinitron, nitidez, saturación y niebla.
+La rama experimental `ps1-swanstation-clean-rebuild` conserva las funciones de interfaz y ajustes ya desarrolladas mientras elimina componentes de motores anteriores y el modo Xperia OS.
+
+La fuente de SwanStation se fija y compila desde el repositorio oficial de Libretro durante GitHub Actions.
