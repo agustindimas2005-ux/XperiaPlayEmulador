@@ -35,12 +35,8 @@ object InGameMenu {
         onAnalogChanged: (Boolean) -> Boolean,
         onVibrateChanged: (Boolean) -> Unit,
         initialColorDepth: Int,
-        initialDiagnosticSoftwareRenderer: Boolean,
-        initialDiagnosticPGXP: Boolean,
-        initialDiagnosticPGXPDepthBuffer: Boolean,
-        initialDiagnosticSoftwareReadbacks: Boolean,
-        initialDiagnosticTextureFilter: Int,
-        onDiagnosticGraphicsChanged: (Boolean, Boolean, Boolean, Boolean, Int) -> Unit,
+        initialTextureFilter: Int,
+        onTextureFilterChanged: (Int) -> Unit,
         onColorDepthChanged: (Int) -> Unit,
         initialInternalResolutionScale: Int,
         onInternalResolutionScaleChanged: (Int) -> Unit,
@@ -100,7 +96,7 @@ object InGameMenu {
             "💾 Guardar Estado Rápido",
             "📂 Cargar Estado Rápido",
             "🔁 Reiniciar Juego",
-            "🧪 Diagnóstico gráfico: sombras / transparencias",
+            "🎨 Filtros de texturas",
         )
 
         val dialog = AlertDialog.Builder(activity)
@@ -247,10 +243,9 @@ object InGameMenu {
                             "Niebla — Atmósfera de terror",
                             "CRT PVM — Monitor profesional",
                             "CRT Sony 2000 — Rejilla clásica",
-                            "XVEE — Reconstrucción inteligente",
-                            "XVEE Ligero V2 — Realce adaptativo"
+                            "XVEE - Reconstrucción inteligente"
                         )
-                        val bits = intArrayOf(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192)
+                        val bits = intArrayOf(1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096)
                         val checked = BooleanArray(bits.size) { (shaderFlags and bits[it]) != 0 }
                         var pendingFlags = shaderFlags
                         AlertDialog.Builder(activity)
@@ -341,93 +336,29 @@ object InGameMenu {
                     11 -> onRestartGame()
 
                     12 -> {
-                        val root = LinearLayout(activity).apply {
-                            orientation = LinearLayout.VERTICAL
-                            setPadding(28, 12, 28, 8)
-                        }
-                        val scroll = ScrollView(activity).apply { addView(root) }
-
-                        fun addNote(noteText: String) {
-                            root.addView(TextView(activity).apply {
-                                text = noteText
-                                textSize = 12f
-                                setPadding(0, 2, 0, 10)
-                            })
-                        }
-                        fun addToggle(labelText: String, checked: Boolean, noteText: String): CheckBox {
-                            val box = CheckBox(activity).apply {
-                                text = labelText
-                                isChecked = checked
-                                textSize = 14f
-                            }
-                            root.addView(box)
-                            addNote(noteText)
-                            return box
-                        }
-
-                        addNote("Prueba cada ajuste por separado en la misma zona de Chrono Cross. Guarda una partida antes de probar. Los cambios se conservan para los siguientes inicios.")
-                        val software = addToggle(
-                            "Renderizador Software (en lugar de Hardware/OpenGL)",
-                            initialDiagnosticSoftwareRenderer,
-                            "Cambia completamente la ruta de dibujo. REQUIERE reiniciar el core; no puede cambiarse realmente en caliente."
-                        )
-                        val pgxp = addToggle(
-                            "PGXP — Corrección de geometría",
-                            initialDiagnosticPGXP,
-                            "Activa la corrección de precisión de polígonos. Solo funciona con renderizador por hardware."
-                        )
-                        val depth = addToggle(
-                            "PGXP Depth Buffer",
-                            initialDiagnosticPGXPDepthBuffer,
-                            "Prueba la profundidad PGXP para descartar conflictos Z. Requiere PGXP activado y puede causar incompatibilidades."
-                        )
-                        val readbacks = addToggle(
-                            "Renderizador Software para lecturas VRAM",
-                            initialDiagnosticSoftwareReadbacks,
-                            "Ejecuta una ruta software paralela para lecturas de VRAM y efectos de framebuffer. REQUIERE reiniciar el core."
-                        )
                         val textureFilterNames = arrayOf(
-                            "Nearest-Neighbor — sin suavizado",
-                            "Bilinear — suavizado bilineal",
-                            "Bilinear BinAlpha — sin mezcla de bordes",
-                            "JINC2 — suavizado avanzado",
-                            "JINC2 BinAlpha — avanzado sin mezcla de bordes",
-                            "xBR — realce de contornos",
-                            "xBR BinAlpha — contornos sin mezcla de bordes"
+                            "Nearest — Vecino más cercano (recomendado)",
+                            "Bilinear — Suavizado bilineal",
+                            "Bilinear BinAlpha — Bilineal sin mezcla de bordes alfa",
+                            "JINC2 — Suavizado avanzado",
+                            "JINC2 BinAlpha — JINC2 sin mezcla de bordes alfa",
+                            "xBR — Realce de contornos",
+                            "xBR BinAlpha — xBR sin mezcla de bordes alfa"
                         )
-                        var selectedTextureFilter = initialDiagnosticTextureFilter.coerceIn(0, 6)
-                        val textureFilterButton = Button(activity).apply {
-                            text = "Filtro de texturas 3D: " + textureFilterNames[selectedTextureFilter]
-                            textSize = 13f
-                        }
-                        root.addView(textureFilterButton)
-                        addNote("SwanStation aplica este filtro a texturas de objetos 3D en el renderizador por hardware. El core fijado no expone un filtro 2D independiente.")
-                        textureFilterButton.setOnClickListener {
-                            AlertDialog.Builder(activity)
-                                .setTitle("Filtro de texturas 3D")
-                                .setSingleChoiceItems(textureFilterNames, selectedTextureFilter) { dialog, selected ->
-                                    selectedTextureFilter = selected
-                                    textureFilterButton.text = "Filtro de texturas 3D: " + textureFilterNames[selected]
-                                    dialog.dismiss()
-                                }
-                                .setNegativeButton("Cancelar", null)
-                                .show()
-                        }
-
+                        val selectedTextureFilter = initialTextureFilter.coerceIn(0, 6)
                         AlertDialog.Builder(activity)
-                            .setTitle("Diagnóstico de gráficos")
-                            .setView(scroll)
-                            .setPositiveButton("Aplicar opciones") { _, _ ->
-                                onDiagnosticGraphicsChanged(
-                                    software.isChecked,
-                                    pgxp.isChecked,
-                                    depth.isChecked,
-                                    readbacks.isChecked,
-                                    selectedTextureFilter
-                                )
+                            .setTitle("Filtros de texturas")
+                            .setSingleChoiceItems(textureFilterNames, selectedTextureFilter) { dialog, selected ->
+                                onTextureFilterChanged(selected)
+                                Toast.makeText(
+                                    activity,
+                                    "Filtro de texturas: ${textureFilterNames[selected]}",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                dialog.dismiss()
                                 onHideBars()
                             }
-                            .setNegativeButton("Cancelar") { _, _ -> onHideBars() }
+                            .setNegativeButton("Cancelar") { dialog, _ -> dialog.dismiss(); onHideBars() }
                             .show()
                     }
 
