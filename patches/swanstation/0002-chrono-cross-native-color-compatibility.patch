@@ -1,7 +1,7 @@
 diff --git a/src/libretro/libretro_game_settings.cpp b/src/libretro/libretro_game_settings.cpp
 --- a/src/libretro/libretro_game_settings.cpp
 +++ b/src/libretro/libretro_game_settings.cpp
-@@ -1,5 +1,11 @@
+@@ -1,5 +1,10 @@
        || game_code == "SLUS-01080" /* Chrono Cross (Disc 2/2) (NTSC-U) */
       )
    {
