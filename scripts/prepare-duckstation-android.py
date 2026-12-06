@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Apply narrowly-scoped Android-only build-system adjustments to the pinned GPLv3 source."""
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1]).resolve()
+deps = root / "CMakeModules/DuckStationDependencies.cmake"
+dep_root = root / "dep/CMakeLists.txt"
+
+def replace_once(path: Path, old: str, new: str) -> None:
+    data = path.read_text()
+    count = data.count(old)
+    if count != 1:
+        raise SystemExit(f"Expected exactly one match in {path}: {old[:90]!r}; found {count}")
+    path.write_text(data.replace(old, new))
+
+replace_once(
+    deps,
+    "find_package(SDL2 2.30.6 REQUIRED)\n",
+    "if(NOT ANDROID)\n  find_package(SDL2 2.30.6 REQUIRED)\nendif()\n",
+)
+replace_once(
+    deps,
+    "find_package(DiscordRPC 3.4.0 REQUIRED)\n",
+    "if(NOT ANDROID)\n  find_package(DiscordRPC 3.4.0 REQUIRED)\nendif()\n",
+)
+replace_once(
+    deps,
+    "if(NOT WIN32)\n  find_package(CURL REQUIRED)\nendif()",
+    "if(NOT WIN32 AND NOT ANDROID)\n  find_package(CURL REQUIRED)\nendif()",
+)
+replace_once(
+    deps,
+    "if(NOT WIN32 AND NOT APPLE)\n  find_package(Libbacktrace REQUIRED)\nendif()",
+    "if(NOT WIN32 AND NOT APPLE AND NOT ANDROID)\n  find_package(Libbacktrace REQUIRED)\nendif()",
+)
+replace_once(
+    dep_root,
+    "add_subdirectory(cubeb EXCLUDE_FROM_ALL)\n",
+    "if(NOT ANDROID)\n  add_subdirectory(cubeb EXCLUDE_FROM_ALL)\nendif()\n",
+)
+print("Applied Android-only dependency guards to pinned DuckStation source.")
