@@ -185,6 +185,25 @@ replace_once(
         SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data()));"""
 )
 
+# Match DuckStation's primitive transitions too: rectangles switch to sprite
+# mode whenever the two filters differ, and line primitives do not forcibly
+# overwrite the prior batch classification.
+replace_once(
+    "src/core/gpu_hw.cpp",
+    """      SetBatchSpriteMode(m_allow_sprite_mode && rc.texture_enable);""",
+    """      SetBatchSpriteMode(m_allow_sprite_mode);"""
+)
+replace_once(
+    "src/core/gpu_hw.cpp",
+    """    case GPUPrimitive::Line:
+    {
+      SetBatchSpriteMode(false);
+      if (m_batch.use_depth_buffer)""",
+    """    case GPUPrimitive::Line:
+    {
+      if (m_batch.use_depth_buffer)"""
+)
+
 # Untextured polygons and lines must leave sprite mode before their batch is submitted.
 replace_once(
     "src/core/gpu_hw.cpp",
