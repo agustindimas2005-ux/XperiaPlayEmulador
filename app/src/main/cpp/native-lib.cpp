@@ -236,13 +236,11 @@ static bool core_environment(unsigned cmd, void *data) {
 
     // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
     if (baseCmd == 10 && data) {
-        auto* requestedFormat = static_cast<unsigned*>(data);
-        const int colorMode = ps1ColorDepth.load(std::memory_order_relaxed);
-        // 16-bit PS1 output: Libretro RETRO_PIXEL_FORMAT_0RGB1555.
-        // OFF leaves the format requested by SwanStation untouched.
-        if (colorMode == 16)
-            *requestedFormat = 0;
-        pixelFormat = *requestedFormat;
+        // No modificar el argumento recibido: SwanStation puede pasar un
+        // puntero constante a su formato de framebuffer. La opción 16-bit
+        // selecciona el color PS1 nativo (True Color apagado), pero el core
+        // sigue transportando los fotogramas en el formato que él solicita.
+        pixelFormat = *static_cast<unsigned*>(data);
         return true;
     }
 
@@ -600,7 +598,7 @@ Java_com_tuempresa_ps1emu_MainActivity_setAspectRatioMode(JNIEnv*, jobject, jint
 // ---------------------------------------------------------
 // JNI: MODO DE COLOR PS1
 // 0=OFF: no forzar True Color; conserva el valor predeterminado de SwanStation.
-// 16-bit: True Color apagado y salida Libretro 0RGB1555.
+// 16-bit: color PS1 estándar con True Color apagado; el transporte sigue el formato pedido por el core.
 // 24-bit: True Color (8 bits por canal), transportado en XRGB8888.
 // 32-bit: salida XRGB8888; el core comparte la precisión RGB de 24-bit.
 // ---------------------------------------------------------
