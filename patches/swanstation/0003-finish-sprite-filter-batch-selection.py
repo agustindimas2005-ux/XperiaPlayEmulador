@@ -21,9 +21,15 @@ replace_once(
         filter == GPUTextureFilter::xBR)"""
 )
 
-# DuckStation also selects sprite mode inside the flipped-quad UV fixup.
-# Without this, high-resolution 2D quads take the fixup branch but keep the
-# previous batch filter, so the independent sprite filter is silently skipped.
+# DuckStation selects sprite mode inside the flipped-quad UV fixup. In this
+# SwanStation fork that helper was incorrectly declared static, which prevents
+# it from accessing the active batch state. Make it an instance method, then
+# apply the sprite-mode transition after the UV correction.
+replace_once(
+    "src/core/gpu_hw.h",
+    """  static void HandleFlippedQuadTextureCoordinates(BatchVertex* vertices);""",
+    """  void HandleFlippedQuadTextureCoordinates(BatchVertex* vertices);"""
+)
 replace_once(
     "src/core/gpu_hw.cpp",
     """    vertices[3].v++;
