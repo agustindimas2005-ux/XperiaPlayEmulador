@@ -24,7 +24,11 @@ replace_once(
 # Untextured polygons and lines must leave sprite mode before their batch is submitted.
 polygon_marker = """      if (textured && m_allow_sprite_mode)
         SetBatchSpriteMode(ClassifySpritePolygon(vertices.data(), num_vertices));"""
-polygon_new = polygon_marker + """
+polygon_new = """      const bool is_3d = (vertices[0].w != vertices[1].w || vertices[0].w != vertices[2].w);
+      if (m_resolution_scale > 1 && !is_3d && rc.quad_polygon)
+        HandleFlippedQuadTextureCoordinates(vertices.data());
+      else if (textured && m_allow_sprite_mode)
+        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data(), num_vertices));
       else if (!textured)
         SetBatchSpriteMode(false);"""
 replace_once("src/core/gpu_hw.cpp", polygon_marker, polygon_new)
@@ -85,25 +89,5 @@ replace_all(
 )
 
 
-# Match DuckStation's PGXP-aware polygon classification. In particular, do not
-# apply the flipped-quad sprite correction to primitives that PGXP identifies
-# as genuine 3D geometry.
-replace_once(
-    "src/core/gpu_hw.cpp",
-    """      if (rc.quad_polygon && m_resolution_scale > 1)
-        HandleFlippedQuadTextureCoordinates(vertices.data());""",
-    ""
-)
-
-replace_once(
-    "src/core/gpu_hw.cpp",
-    """      if (textured && m_allow_sprite_mode)
-        SetBatchSpriteMode(ClassifySpritePolygon(vertices.data(), num_vertices));""",
-    """      const bool is_3d = (vertices[0].w != vertices[1].w || vertices[0].w != vertices[2].w);
-      if (m_resolution_scale > 1 && !is_3d && rc.quad_polygon)
-        HandleFlippedQuadTextureCoordinates(vertices.data());
-      else if (textured && m_allow_sprite_mode)
-        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data(), num_vertices));"""
-)
 
 print("Sprite-filter alpha, backend fallback, PGXP-aware sprite classification, and batch transitions applied.")
