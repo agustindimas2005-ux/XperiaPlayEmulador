@@ -47,6 +47,38 @@ void GPU_HW::ComputePolygonUVLimits""",
 void GPU_HW::ComputePolygonUVLimits"""
 )
 
+# OpenGL keeps blend state outside its shader/pipeline cache. The shader is
+# selected by the active batch filter, so the blend state must also be refreshed
+# when the batch switches between the independent 3D and 2D filters.
+replace_once(
+    "src/core/gpu_hw_opengl.h",
+    """  GPUTransparencyMode m_current_transparency_mode = GPUTransparencyMode::Disabled;
+  BatchRenderMode m_current_render_mode = BatchRenderMode::TransparencyDisabled;""",
+    """  GPUTransparencyMode m_current_transparency_mode = GPUTransparencyMode::Disabled;
+  BatchRenderMode m_current_render_mode = BatchRenderMode::TransparencyDisabled;
+  GPUTextureFilter m_current_texture_filter = GPUTextureFilter::Nearest;
+  bool m_blend_state_valid = false;"""
+)
+replace_once(
+    "src/core/gpu_hw_opengl.cpp",
+    """  if (m_current_transparency_mode != m_batch.transparency_mode || m_current_render_mode != render_mode)
+  {
+    m_current_transparency_mode = m_batch.transparency_mode;
+    m_current_render_mode = render_mode;
+    SetBlendMode();
+  }""",
+    """  const GPUTextureFilter batch_filter = GetBatchTextureFilter();
+  if (!m_blend_state_valid || m_current_transparency_mode != m_batch.transparency_mode ||
+      m_current_render_mode != render_mode || m_current_texture_filter != batch_filter)
+  {
+    m_current_transparency_mode = m_batch.transparency_mode;
+    m_current_render_mode = render_mode;
+    m_current_texture_filter = batch_filter;
+    m_blend_state_valid = true;
+    SetBlendMode();
+  }"""
+)
+
 # Untextured polygons and lines must leave sprite mode before their batch is submitted.
 replace_once(
     "src/core/gpu_hw.cpp",
