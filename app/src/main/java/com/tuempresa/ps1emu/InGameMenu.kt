@@ -52,7 +52,7 @@ object InGameMenu {
         onHideBars: () -> Unit
     ) {
         val prefs = activity.getSharedPreferences(
-            "XperiaEmuPrefs",
+            "PS1EmuPrefs",
             Context.MODE_PRIVATE
         )
 
