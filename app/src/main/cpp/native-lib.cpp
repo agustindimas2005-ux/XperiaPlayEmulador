@@ -260,6 +260,12 @@ static bool core_environment(unsigned cmd, void *data) {
         }
         if (strcmp(var->key, "swanstation_GPU_TrueColor") == 0) {
             const int colorMode = ps1ColorDepth.load(std::memory_order_relaxed);
+            // OFF: no sobrescribir la opción; el core aplica su valor por defecto.
+            if (colorMode == 0) {
+                var->value = nullptr;
+                return false;
+            }
+            // 16-bit fuerza el color PS1 estándar; 24/32 activan True Color.
             var->value = (colorMode == 24 || colorMode == 32) ? "true" : "false";
             return true;
         }
