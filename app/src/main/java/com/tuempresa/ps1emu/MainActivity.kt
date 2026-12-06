@@ -46,7 +46,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun getCoreStatus(): String
     external fun setAnalogMode(enabled: Boolean)
     external fun getAnalogMode(): Boolean
-    external fun setRGB32Output(enabled: Boolean) // Compatibilidad con versiones anteriores
     external fun setPS1ColorDepth(depth: Int)
     external fun setInternalResolutionScale(scale: Int)
     external fun setShaderFlags(flags: Int)
