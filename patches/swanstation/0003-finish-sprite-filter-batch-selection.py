@@ -38,4 +38,50 @@ line_new = """    case GPUPrimitive::Line:
       if (m_batch.use_depth_buffer)"""
 replace_once("src/core/gpu_hw.cpp", line_marker, line_new)
 
-print("Sprite-filter batch alpha and non-textured transitions applied.")
+
+# Both filtering modes must be checked against the backend's dual-source blend
+# capability. SwanStation's old global-only fallback can leave the sprite
+# filter selecting a shader path that the active renderer cannot blend.
+def replace_all(path, old, new):
+    p = ROOT / path
+    source = p.read_text()
+    if new in source:
+        return
+    count = source.count(old)
+    if count == 0:
+        # Accept an already-correct implementation, but fail loudly if neither
+        # form exists so a future upstream source change cannot silently skip it.
+        if "TextureFilterRequiresDualSourceBlend(m_sprite_texture_filtering)" in source:
+            return
+        raise RuntimeError(f"Expected dual-source fallback marker not found in {path}")
+    p.write_text(source.replace(old, new))
+
+replace_all(
+    "src/core/gpu_hw.cpp",
+    """  if (!m_supports_dual_source_blend && TextureFilterRequiresDualSourceBlend(m_texture_filtering))
+  {
+    m_texture_filtering = GPUTextureFilter::Nearest;
+  }""",
+    """  if (!m_supports_dual_source_blend)
+  {
+    if (TextureFilterRequiresDualSourceBlend(m_texture_filtering))
+      m_texture_filtering = GPUTextureFilter::Nearest;
+    if (TextureFilterRequiresDualSourceBlend(m_sprite_texture_filtering))
+      m_sprite_texture_filtering = GPUTextureFilter::Nearest;
+  }"""
+)
+
+replace_all(
+    "src/core/gpu_hw.cpp",
+    """  if (!m_supports_dual_source_blend && TextureFilterRequiresDualSourceBlend(m_texture_filtering))
+    m_texture_filtering = GPUTextureFilter::Nearest;""",
+    """  if (!m_supports_dual_source_blend)
+  {
+    if (TextureFilterRequiresDualSourceBlend(m_texture_filtering))
+      m_texture_filtering = GPUTextureFilter::Nearest;
+    if (TextureFilterRequiresDualSourceBlend(m_sprite_texture_filtering))
+      m_sprite_texture_filtering = GPUTextureFilter::Nearest;
+  }"""
+)
+
+print("Sprite-filter batch alpha, renderer capability fallback, and non-textured transitions applied.")
