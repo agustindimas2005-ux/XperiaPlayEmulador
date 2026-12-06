@@ -155,7 +155,7 @@ static std::string pendingStatePath;
 
 static uintptr_t hw_get_current_framebuffer() {
     const GLuint fbo = gGlesRenderer.hardwareFramebuffer(internalResolutionScale.load(std::memory_order_relaxed));
-    if (!fbo) __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Could not allocate SwanStation hardware framebuffer");
+    if (!fbo) __android_log_print(ANDROID_LOG_ERROR, "PS1Emu", "Could not allocate SwanStation hardware framebuffer");
     return static_cast<uintptr_t>(fbo);
 }
 static void* hw_get_proc_address(const char* symbol) {
@@ -177,7 +177,7 @@ static bool core_environment(unsigned cmd, void *data) {
             (callback->context_type == RETRO_HW_CONTEXT_OPENGLES_VERSION &&
              callback->version_major == 3 && callback->version_minor == 0);
         if (!supported || !glesRendererReady) {
-            __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Unsupported Libretro HW context type=%d GLES-ready=%d",
+            __android_log_print(ANDROID_LOG_ERROR, "PS1Emu", "Unsupported Libretro HW context type=%d GLES-ready=%d",
                                 static_cast<int>(callback->context_type), glesRendererReady ? 1 : 0);
             return false;
         }
@@ -221,7 +221,7 @@ static bool core_environment(unsigned cmd, void *data) {
     // perezosamente en hw_get_current_framebuffer() con la escala actual.
     if (baseCmd == 32 && data) {
         const auto* avInfo = static_cast<const retro_system_av_info*>(data);
-        __android_log_print(ANDROID_LOG_INFO, "XperiaEmu",
+        __android_log_print(ANDROID_LOG_INFO, "PS1Emu",
                             "SET_SYSTEM_AV_INFO: base=%ux%u max=%ux%u",
                             avInfo->geometry.base_width, avInfo->geometry.base_height,
                             avInfo->geometry.max_width, avInfo->geometry.max_height);
@@ -323,7 +323,7 @@ static void core_video_refresh(
                 shaderFlags.load(std::memory_order_relaxed),
                 aspectRatioMode.load(std::memory_order_relaxed)))
             return;
-        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu", "Failed to present Libretro hardware frame");
+        __android_log_print(ANDROID_LOG_ERROR, "PS1Emu", "Failed to present Libretro hardware frame");
         return;
     }
 
@@ -342,7 +342,7 @@ static void core_video_refresh(
 
         // Si EGL pierde la Surface o falla el swap, liberar el contexto y
         // volver a la presentación nativa para no dejar la pantalla congelada.
-        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
+        __android_log_print(ANDROID_LOG_ERROR, "PS1Emu",
                             "OpenGL ES falló; se activa la salida nativa de respaldo");
         destroy_hardware_context();
         gGlesRenderer.shutdown();
@@ -511,7 +511,7 @@ static int16_t core_input_state(
 
 extern "C"
 JNIEXPORT jstring JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_getCoreStatus(
+Java_com_tuempresa_ps1emu_MainActivity_getCoreStatus(
     JNIEnv* env,
     jobject
 ) {
@@ -528,7 +528,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_getCoreStatus(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setAnalogMode(
+Java_com_tuempresa_ps1emu_MainActivity_setAnalogMode(
     JNIEnv*,
     jobject,
     jboolean enabled
@@ -541,7 +541,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAnalogMode(
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_getAnalogMode(
+Java_com_tuempresa_ps1emu_MainActivity_getAnalogMode(
     JNIEnv*, jobject
 ) {
     return analogModeEnabled.load(std::memory_order_relaxed) ? JNI_TRUE : JNI_FALSE;
@@ -555,7 +555,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_getAnalogMode(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setInternalResolutionScale(
+Java_com_tuempresa_ps1emu_MainActivity_setInternalResolutionScale(
     JNIEnv*, jobject, jint scale
 ) {
     internalResolutionScale.store(std::clamp(static_cast<int>(scale), 1, 5), std::memory_order_relaxed);
@@ -564,26 +564,26 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setInternalResolutionScale(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setAudioEqBand(JNIEnv*, jobject, jint band, jfloat gainDb) {
+Java_com_tuempresa_ps1emu_MainActivity_setAudioEqBand(JNIEnv*, jobject, jint band, jfloat gainDb) {
     audioSetEqBand(static_cast<int>(band), gainDb);
 }
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setAudioLimiterEnabled(JNIEnv*, jobject, jboolean enabled) {
+Java_com_tuempresa_ps1emu_MainActivity_setAudioLimiterEnabled(JNIEnv*, jobject, jboolean enabled) {
     audioSetLimiter(enabled == JNI_TRUE);
 }
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setShaderFlags(JNIEnv*, jobject, jint flags) {
+Java_com_tuempresa_ps1emu_MainActivity_setShaderFlags(JNIEnv*, jobject, jint flags) {
     shaderFlags.store(static_cast<unsigned>(flags) & 0x3FFFu, std::memory_order_relaxed);
 }
 
 // JNI: relación de aspecto: 0=4:3, 1=16:9, 2=ajustar a pantalla completa.
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setAspectRatioMode(JNIEnv*, jobject, jint mode) {
+Java_com_tuempresa_ps1emu_MainActivity_setAspectRatioMode(JNIEnv*, jobject, jint mode) {
     aspectRatioMode.store(static_cast<unsigned>(mode < 0 ? 0 : (mode > 2 ? 2 : mode)),
                           std::memory_order_relaxed);
     aspectRedrawPending.store(true, std::memory_order_release);
@@ -599,7 +599,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setAspectRatioMode(JNIEnv*, jobjec
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setPS1ColorDepth(
+Java_com_tuempresa_ps1emu_MainActivity_setPS1ColorDepth(
     JNIEnv*, jobject, jint depth
 ) {
     const int accepted = (depth == 16 || depth == 24 || depth == 32) ? depth : 24;
@@ -610,7 +610,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setPS1ColorDepth(
 // Compatibilidad JNI con versiones antiguas de la interfaz.
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_setRGB32Output(
+Java_com_tuempresa_ps1emu_MainActivity_setRGB32Output(
     JNIEnv*, jobject, jboolean enabled
 ) {
     ps1ColorDepth.store(enabled == JNI_TRUE ? 24 : 16, std::memory_order_relaxed);
@@ -620,7 +620,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_setRGB32Output(
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_requestStateOperation(
+Java_com_tuempresa_ps1emu_MainActivity_requestStateOperation(
     JNIEnv* env, jobject, jstring path, jint operation
 ) {
     if (!isRunning || (operation != 1 && operation != 2) || !path) return JNI_FALSE;
@@ -637,7 +637,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_requestStateOperation(
 
 extern "C"
 JNIEXPORT jboolean JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_requestGameReset(JNIEnv*, jobject) {
+Java_com_tuempresa_ps1emu_MainActivity_requestGameReset(JNIEnv*, jobject) {
     if (!isRunning) return JNI_FALSE;
     pendingStateCommand.store(3, std::memory_order_release);
     return JNI_TRUE;
@@ -649,7 +649,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_requestGameReset(JNIEnv*, jobject)
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
+Java_com_tuempresa_ps1emu_MainActivity_startEmulatorCore(
     JNIEnv* env,
     jobject,
     jobject surface,
@@ -689,7 +689,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     // EGL se crea en el mismo hilo que ejecutará retro_run y el callback de vídeo.
     glesRendererReady = gGlesRenderer.init(emulatorWindow);
     if (!glesRendererReady) {
-        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
+        __android_log_print(ANDROID_LOG_ERROR, "PS1Emu",
                             "OpenGL ES no pudo inicializarse; se usará la salida nativa de respaldo");
     }
 
@@ -717,7 +717,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
     if (!handle) {
         const char* loaderError = dlerror();
         const std::string detail = loaderError ? loaderError : "causa desconocida";
-        __android_log_print(ANDROID_LOG_ERROR, "XperiaEmu",
+        __android_log_print(ANDROID_LOG_ERROR, "PS1Emu",
                             "dlopen(%s) falló: %s", corePath, detail.c_str());
         lastStatusMsg = "Error motor: " + detail;
         isRunning = false;
@@ -1014,7 +1014,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_startEmulatorCore(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_sendKeyEvent(
+Java_com_tuempresa_ps1emu_MainActivity_sendKeyEvent(
     JNIEnv*,
     jobject,
     jint k,
@@ -1028,7 +1028,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_sendKeyEvent(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_sendTouchpadEvent(
+Java_com_tuempresa_ps1emu_MainActivity_sendTouchpadEvent(
     JNIEnv*,
     jobject,
     jint id,
@@ -1049,7 +1049,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_sendTouchpadEvent(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_sendScreenTouch(
+Java_com_tuempresa_ps1emu_MainActivity_sendScreenTouch(
     JNIEnv*,
     jobject,
     jfloat,
@@ -1065,7 +1065,7 @@ Java_com_tuempresa_xperiaplayemu_MainActivity_sendScreenTouch(
 
 extern "C"
 JNIEXPORT void JNICALL
-Java_com_tuempresa_xperiaplayemu_MainActivity_stopEmulatorCore(
+Java_com_tuempresa_ps1emu_MainActivity_stopEmulatorCore(
     JNIEnv* env,
     jobject,
     jstring autoStatePath
