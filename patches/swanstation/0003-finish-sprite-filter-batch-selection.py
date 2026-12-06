@@ -175,15 +175,6 @@ replace_once(
   return (zero_dudy && zero_dvdx);
 }"""
 )
-replace_once(
-    "src/core/gpu_hw.cpp",
-    """      else if (textured && m_allow_sprite_mode)
-        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data(), num_vertices));
-      else if (!textured)
-        SetBatchSpriteMode(false);""",
-    """      else if (m_allow_sprite_mode)
-        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data()));"""
-)
 
 # Match DuckStation's primitive transitions too: rectangles switch to sprite
 # mode whenever the two filters differ, and line primitives do not forcibly
@@ -192,16 +183,6 @@ replace_once(
     "src/core/gpu_hw.cpp",
     """      SetBatchSpriteMode(m_allow_sprite_mode && rc.texture_enable);""",
     """      SetBatchSpriteMode(m_allow_sprite_mode);"""
-)
-replace_once(
-    "src/core/gpu_hw.cpp",
-    """    case GPUPrimitive::Line:
-    {
-      SetBatchSpriteMode(false);
-      if (m_batch.use_depth_buffer)""",
-    """    case GPUPrimitive::Line:
-    {
-      if (m_batch.use_depth_buffer)"""
 )
 
 # Untextured polygons and lines must leave sprite mode before their batch is submitted.
@@ -217,21 +198,9 @@ polygon_marker = """      if (textured && m_allow_sprite_mode)
 polygon_new = """      const bool is_3d = (vertices[0].w != vertices[1].w || vertices[0].w != vertices[2].w);
       if (m_resolution_scale > 1 && !is_3d && rc.quad_polygon)
         HandleFlippedQuadTextureCoordinates(vertices.data());
-      else if (textured && m_allow_sprite_mode)
-        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data(), num_vertices));
-      else if (!textured)
-        SetBatchSpriteMode(false);"""
+      else if (m_allow_sprite_mode)
+        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data()));"""
 replace_once("src/core/gpu_hw.cpp", polygon_marker, polygon_new)
-
-line_marker = """    case GPUPrimitive::Line:
-    {
-      if (m_batch.use_depth_buffer)"""
-line_new = """    case GPUPrimitive::Line:
-    {
-      SetBatchSpriteMode(false);
-      if (m_batch.use_depth_buffer)"""
-replace_once("src/core/gpu_hw.cpp", line_marker, line_new)
-
 
 # Both filtering modes must be checked against the backend's dual-source blend
 # capability. SwanStation's old global-only fallback can leave the sprite
