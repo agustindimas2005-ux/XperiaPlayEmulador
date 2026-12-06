@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <cstring>
 
-#define LOG_TAG "XperiaGLES"
+#define LOG_TAG "PS1GLES"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 #ifndef GL_BGRA_EXT
