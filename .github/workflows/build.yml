@@ -5,6 +5,10 @@ on:
     branches: [ "ps1-swanstation-clean-rebuild" ]
   workflow_dispatch:
 
+concurrency:
+  group: ps1-swanstation-clean-rebuild
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
