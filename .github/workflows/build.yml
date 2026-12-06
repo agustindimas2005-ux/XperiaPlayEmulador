@@ -1,4 +1,5 @@
 name: Compilar PS1 Emulator - SwanStation
+# Build selector de filtros de textura 3D SwanStation
 
 on:
   push:
