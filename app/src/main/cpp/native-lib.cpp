@@ -112,7 +112,7 @@ static std::atomic<bool> diagnosticSoftwareRenderer{false};
 static std::atomic<bool> diagnosticPGXP{false};
 static std::atomic<bool> diagnosticPGXPDepthBuffer{false};
 static std::atomic<bool> diagnosticSoftwareReadbacks{false};
-static std::atomic<bool> diagnosticAlphaEdgeFilter{false};
+static std::atomic<int> diagnosticTextureFilter{0};
 static retro_hw_render_callback hwRenderCallback{};
 static std::atomic<bool> hwRenderActive{false};
 static std::atomic<unsigned> shaderFlags(0);
@@ -274,7 +274,13 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_TextureFilter") == 0) {
-            var->value = diagnosticAlphaEdgeFilter.load(std::memory_order_relaxed) ? "BilinearBinAlpha" : "Nearest";
+            // Valores exactos admitidos por el core SwanStation fijado en este proyecto.
+            static const char* const textureFilters[] = {
+                "Nearest", "Bilinear", "BilinearBinAlpha",
+                "JINC2", "JINC2BinAlpha", "xBR", "xBRBinAlpha"
+            };
+            const int selected = std::clamp(diagnosticTextureFilter.load(std::memory_order_relaxed), 0, 6);
+            var->value = textureFilters[selected];
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_TrueColor") == 0) {
@@ -633,13 +639,13 @@ Java_com_tuempresa_ps1emu_MainActivity_setDiagnosticGraphicsOptions(
     jboolean pgxp,
     jboolean pgxpDepthBuffer,
     jboolean softwareReadbacks,
-    jboolean alphaEdgeFilter
+    jint textureFilter
 ) {
     diagnosticSoftwareRenderer.store(softwareRenderer == JNI_TRUE, std::memory_order_relaxed);
     diagnosticPGXP.store(pgxp == JNI_TRUE, std::memory_order_relaxed);
     diagnosticPGXPDepthBuffer.store(pgxpDepthBuffer == JNI_TRUE, std::memory_order_relaxed);
     diagnosticSoftwareReadbacks.store(softwareReadbacks == JNI_TRUE, std::memory_order_relaxed);
-    diagnosticAlphaEdgeFilter.store(alphaEdgeFilter == JNI_TRUE, std::memory_order_relaxed);
+    diagnosticTextureFilter.store(std::clamp(static_cast<int>(textureFilter), 0, 6), std::memory_order_relaxed);
     varUpdated.store(true, std::memory_order_release);
 }
 
