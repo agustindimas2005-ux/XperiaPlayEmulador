@@ -69,7 +69,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private lateinit var txtOverlay: TextView
     private lateinit var gamepadView: GamepadOverlayView
 
-    private var xperiaEngine: XperiaOsEngine? = null
     private var vibrateEnabled = false
     private var analogEnabled = true
     private var ps1ColorDepth = 24
@@ -79,9 +78,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var audioEqGains = FloatArray(5) { 0f }
     private var audioLimiterEnabled = true
 
-    private var emuMode = "PS1"
     private var biosPath = ""
-    private var systemPath = ""
     private var gamePath = ""
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -130,7 +127,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setAspectRatioMode(aspectRatioMode)
         audioEqGains.forEachIndexed { index, gain -> setAudioEqBand(index, gain) }
         setAudioLimiterEnabled(audioLimiterEnabled)
-        // La disponibilidad NEON se detecta cuando el core registra sus opciones.
 
         InGameMenu.applyNotchMode(
             this,
@@ -152,9 +148,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         gamepadView.showAnalogs =
             prefs.getBoolean("show_touchpads", true)
 
-        emuMode = intent.getStringExtra("EMU_MODE") ?: "PS1"
         biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
-        systemPath = intent.getStringExtra("SYSTEM_PATH") ?: ""
         gamePath = intent.getStringExtra("GAME_PATH") ?: ""
 
         findViewById<SurfaceView>(
@@ -375,10 +369,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     private fun requestQuickState(operation: Int) {
-        if (emuMode != "PS1") {
-            Toast.makeText(this, "Esta función solo está disponible para juegos PS1.", Toast.LENGTH_SHORT).show()
-            return
-        }
         val stateFile = quickStateFile()
         if (operation == 2 && !stateFile.exists()) {
             Toast.makeText(this, "Todavía no existe un guardado rápido para este juego.", Toast.LENGTH_LONG).show()
@@ -476,29 +466,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     override fun surfaceCreated(holder: SurfaceHolder) {
 
-        if (emuMode == "XPERIA_OS") {
-            xperiaEngine = XperiaOsEngine(this)
-
-            Thread {
-                xperiaEngine?.startXperiaSystem(
-                    holder,
-                    systemPath
-                ) { msg, isError ->
-
-                    runOnUiThread {
-                        if (isError) {
-                            txtOverlay.setTextColor(Color.YELLOW)
-                            txtOverlay.text = msg
-                        } else {
-                            loadingBox.visibility = View.GONE
-                        }
-                    }
-                }
-            }.start()
-
-            return
-        }
-
         val core =
             "${applicationInfo.nativeLibraryDir}/libswanstation.so"
 
@@ -572,10 +539,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (emuMode == "XPERIA_OS") {
-            xperiaEngine?.stop()
-        } else {
-            stopEmulatorCore(autoStateFile().absolutePath)
-        }
+        stopEmulatorCore(autoStateFile().absolutePath)
     }
 }
