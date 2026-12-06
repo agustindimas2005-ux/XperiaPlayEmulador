@@ -1,0 +1,104 @@
+diff --git a/src/core/gpu_hw.h b/src/core/gpu_hw.h
+--- a/src/core/gpu_hw.h
++++ b/src/core/gpu_hw.h
+@@ -361,9 +361,10 @@ protected:
+   /// Returns true if alpha blending should be enabled for drawing the current batch.
+   ALWAYS_INLINE bool UseAlphaBlending(GPUTransparencyMode transparency_mode, BatchRenderMode render_mode) const
+   {
+-    if (m_texture_filtering == GPUTextureFilter::Bilinear || m_texture_filtering == GPUTextureFilter::JINC2 ||
+-        m_texture_filtering == GPUTextureFilter::xBR)
++    const GPUTextureFilter filter = GetBatchTextureFilter();
++    if (filter == GPUTextureFilter::Bilinear || filter == GPUTextureFilter::JINC2 ||
++        filter == GPUTextureFilter::xBR)
+       return true;
+     if (transparency_mode == GPUTransparencyMode::Disabled || render_mode == BatchRenderMode::OnlyOpaque)
+       return false;
+diff --git a/src/core/gpu_hw.cpp b/src/core/gpu_hw.cpp
+--- a/src/core/gpu_hw.cpp
++++ b/src/core/gpu_hw.cpp
+@@ -844,6 +844,8 @@ void GPU_HW::LoadVertices()
+ 
+       if (textured && m_allow_sprite_mode)
+         SetBatchSpriteMode(ClassifySpritePolygon(vertices.data(), num_vertices));
++      else if (!textured)
++        SetBatchSpriteMode(false);
+ 
+       if (m_using_uv_limits && textured)
+         ComputePolygonUVLimits(vertices.data(), num_vertices);
+@@ -1040,6 +1042,7 @@ void GPU_HW::LoadVertices()
+ 
+     case GPUPrimitive::Line:
+     {
++      SetBatchSpriteMode(false);
+       if (m_batch.use_depth_buffer)
+         SetBatchDepthBuffer(false);
+ 
+diff --git a/src/core/gpu_hw_d3d11.h b/src/core/gpu_hw_d3d11.h
+--- a/src/core/gpu_hw_d3d11.h
++++ b/src/core/gpu_hw_d3d11.h
+@@ -252,7 +252,7 @@ private:
+   ComPtr<ID3D11SamplerState> m_trilinear_sampler_state;
+ 
+-  std::array<ComPtr<ID3D11BlendState>, 5> m_batch_blend_states; // [transparency_mode]
++  std::array<std::array<ComPtr<ID3D11BlendState>, 5>, static_cast<uint8_t>(GPUTextureFilter::Count)> m_batch_blend_states; // [filter][transparency_mode]
+   ComPtr<ID3D11InputLayout> m_batch_input_layout;
+   std::array<ComPtr<ID3D11VertexShader>, 2> m_batch_vertex_shaders; // [textured]
+diff --git a/src/core/gpu_hw_d3d11.cpp b/src/core/gpu_hw_d3d11.cpp
+--- a/src/core/gpu_hw_d3d11.cpp
++++ b/src/core/gpu_hw_d3d11.cpp
+@@ -1014,27 +1014,31 @@ bool GPU_HW_D3D11::CreateStateObjects()
+   if (FAILED(hr))
+     return false;
+ 
+-  for (uint8_t transparency_mode = 0; transparency_mode < 5; transparency_mode++)
++  for (uint8_t filter_idx = 0; filter_idx < static_cast<uint8_t>(GPUTextureFilter::Count); filter_idx++)
+   {
+-    bl_desc = CD3D11_BLEND_DESC(CD3D11_DEFAULT());
+-    if (transparency_mode != static_cast<uint8_t>(GPUTransparencyMode::Disabled) ||
+-        m_texture_filtering != GPUTextureFilter::Nearest)
++    const GPUTextureFilter filter = static_cast<GPUTextureFilter>(filter_idx);
++    for (uint8_t transparency_mode = 0; transparency_mode < 5; transparency_mode++)
+     {
+-      bl_desc.RenderTarget[0].BlendEnable = TRUE;
+-      bl_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
+-      bl_desc.RenderTarget[0].DestBlend = D3D11_BLEND_SRC1_ALPHA;
+-      bl_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+-      bl_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
+-      bl_desc.RenderTarget[0].BlendOp =
+-        (transparency_mode == static_cast<uint8_t>(GPUTransparencyMode::BackgroundMinusForeground)) ?
+-          D3D11_BLEND_OP_REV_SUBTRACT :
+-          D3D11_BLEND_OP_ADD;
+-      bl_desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+-    }
++      bl_desc = CD3D11_BLEND_DESC(CD3D11_DEFAULT());
++      if (transparency_mode != static_cast<uint8_t>(GPUTransparencyMode::Disabled) ||
++          TextureFilterRequiresDualSourceBlend(filter))
++      {
++        bl_desc.RenderTarget[0].BlendEnable = TRUE;
++        bl_desc.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
++        bl_desc.RenderTarget[0].DestBlend = D3D11_BLEND_SRC1_ALPHA;
++        bl_desc.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
++        bl_desc.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
++        bl_desc.RenderTarget[0].BlendOp =
++          (transparency_mode == static_cast<uint8_t>(GPUTransparencyMode::BackgroundMinusForeground)) ?
++            D3D11_BLEND_OP_REV_SUBTRACT :
++            D3D11_BLEND_OP_ADD;
++        bl_desc.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
++      }
+ 
+-    hr = m_device->CreateBlendState(&bl_desc, m_batch_blend_states[transparency_mode].ReleaseAndGetAddressOf());
+-    if (FAILED(hr))
+-      return false;
++      hr = m_device->CreateBlendState(&bl_desc, m_batch_blend_states[filter_idx][transparency_mode].ReleaseAndGetAddressOf());
++      if (FAILED(hr))
++        return false;
++    }
+   }
+@@ -1821,7 +1825,8 @@ void GPU_HW_D3D11::DrawBatchVertices(BatchRenderMode render_mode, uint32_t base_vertex, uint32_t num_vertices)
+   const GPUTransparencyMode transparency_mode =
+     (render_mode == BatchRenderMode::OnlyOpaque) ? GPUTransparencyMode::Disabled : m_batch.transparency_mode;
+-  m_context->OMSetBlendState(m_batch_blend_states[static_cast<uint8_t>(transparency_mode)].Get(), nullptr, 0xFFFFFFFFu);
++  m_context->OMSetBlendState(
++    m_batch_blend_states[static_cast<uint8_t>(GetBatchTextureFilter())][static_cast<uint8_t>(transparency_mode)].Get(), nullptr, 0xFFFFFFFFu);
+ 
+   m_context->OMSetDepthStencilState(
