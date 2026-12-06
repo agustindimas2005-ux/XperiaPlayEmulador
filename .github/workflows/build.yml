@@ -76,8 +76,7 @@ jobs:
           base64 -d "$GITHUB_WORKSPACE/patches/swanstation/0002-independent-3d-2d-texture-filtering.patch.gz.b64" | gzip -dc > /tmp/sprite-filter.patch
           git apply --check /tmp/sprite-filter.patch
           git apply /tmp/sprite-filter.patch
-          git apply --check "$GITHUB_WORKSPACE/patches/swanstation/0003-sprite-filter-alpha-and-nontextured-batches.patch"
-          git apply "$GITHUB_WORKSPACE/patches/swanstation/0003-sprite-filter-alpha-and-nontextured-batches.patch"
+          python3 "$GITHUB_WORKSPACE/patches/swanstation/0003-finish-sprite-filter-batch-selection.py"
           # Android Bionic incorpora pthread y no ofrece librt independiente.
           sed -i 's/ -lrt//g; s/ -lpthread//g' Makefile.libretro
           make -f Makefile.libretro -j2 platform=unix CPU_ARCH=aarch64 \
