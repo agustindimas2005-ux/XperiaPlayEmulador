@@ -59,7 +59,7 @@ object InGameMenu {
         var analogOn = initialAnalogMode
         var vibOn = prefs.getBoolean("vibrate", false)
         var notchOn = prefs.getBoolean("fullscreen_notch", true)
-        var colorDepth = initialColorDepth.let { if (it == 16 || it == 24 || it == 32) it else 24 }
+        var colorDepth = initialColorDepth.let { if (it == 0 || it == 16 || it == 24 || it == 32) it else 0 }
         var internalResolutionScale = initialInternalResolutionScale.coerceIn(1, 5)
         var shaderFlags = initialShaderFlags
         var aspectRatio = initialAspectRatio.coerceIn(0, 2)
@@ -160,30 +160,28 @@ object InGameMenu {
                     }
 
                     3 -> {
-                        val depths = intArrayOf(16, 24, 32)
+                        val depths = intArrayOf(0, 16, 24, 32)
                         val labels = arrayOf(
+                            "OFF — True Color desactivado (predeterminado SwanStation)",
                             "16-bit — Color PS1 estándar",
-                            "24-bit — True Color (recomendado)",
-                            "32-bit — Salida XRGB8888 (24-bit RGB + relleno)"
+                            "24-bit — True Color (8 bits por canal)",
+                            "32-bit — Salida XRGB8888"
                         )
                         val selectedIndex = depths.indexOf(colorDepth).coerceAtLeast(0)
                         AlertDialog.Builder(activity)
                             .setTitle("Ajustes de color")
                             .setSingleChoiceItems(labels, selectedIndex) { dialog, selected ->
                                 colorDepth = depths[selected]
-                                prefs.edit().putInt("ps1_color_depth", colorDepth).apply()
                                 onColorDepthChanged(colorDepth)
-                                val note = if (colorDepth == 32) {
-                                    "La salida usa un búfer de 32 bits, con 24 bits RGB útiles. " +
-                                    "La precisión de color visible es equivalente a 24-bit True Color."
-                                } else if (colorDepth == 24) {
-                                    "True Color utiliza 8 bits por canal y puede causar incompatibilidades en algunos juegos."
-                                } else {
-                                    "Se utiliza el color PS1 estándar de 16 bits, conservando el comportamiento de color original."
+                                val note = when (colorDepth) {
+                                    0 -> "True Color queda desactivado y SwanStation conserva su comportamiento predeterminado."
+                                    16 -> "Se fuerza la salida PS1 de 15 bits (0RGB1555), con True Color desactivado."
+                                    24 -> "True Color utiliza 8 bits por canal y puede causar incompatibilidades en algunos juegos."
+                                    else -> "Salida XRGB8888 de 32 bits; el core utiliza 24 bits RGB útiles."
                                 }
                                 Toast.makeText(
                                     activity,
-                                    "Modo de color: ${depths[selected]}-bit. Reinicia el juego para aplicar.\n" + note,
+                                    (if (depths[selected] == 0) "Modo de color: OFF." else "Modo de color: ${depths[selected]}-bit.") + " Reinicia el juego para aplicar.\n" + note,
                                     Toast.LENGTH_LONG
                                 ).show()
                                 dialog.dismiss()
