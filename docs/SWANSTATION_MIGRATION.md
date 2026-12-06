@@ -15,9 +15,10 @@ El core se compila desde fuente para Android AArch64 durante GitHub Actions. No 
 - La aplicación expone únicamente la sección de PlayStation 1.
 - Se eliminan el modo Xperia OS, su motor de demostración, sus controles de interfaz y los recursos de arranque QEMU que se añadían al APK.
 - Se eliminan el puente de opciones PCSX ReARMed, las opciones NEON exclusivas de ese núcleo y los parches/documentos que solo correspondían a ese motor.
+- Se elimina el ajuste experimental específico de Chrono Cross que no corrigió el defecto; el juego vuelve a usar el comportamiento oficial de SwanStation.
 - El frontend Libretro conserva únicamente las opciones SwanStation utilizadas: renderer OpenGL, True Color, lectura de framebuffer por software cuando el core lo solicita y escala interna 1X–5X.
 - Se conserva el renderer GLES del frontend porque es el puente de presentación y contexto gráfico de SwanStation; no es un renderer PCSX ReARMed.
-- Se conserva el identificador de aplicación y el archivo de preferencias anterior para mantener los ajustes del usuario al actualizar la aplicación. Estos identificadores internos no cargan ni incluyen el motor Xperia OS.
+- Se conserva el applicationId anterior para que Android reconozca la instalación existente. Las preferencias antiguas se migran una sola vez al nuevo archivo PS1EmuPrefs; esto mantiene los ajustes sin conservar ningún motor Xperia OS.
 
 ## Funciones que deben conservarse
 
