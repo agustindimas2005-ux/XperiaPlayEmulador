@@ -154,6 +154,22 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
         gamePath = intent.getStringExtra("GAME_PATH") ?: ""
 
+        // Perfil de compatibilidad para Chrono Cross: BilinearBinAlpha elimina los
+        // bordes alfa cuadrados de las sombras según la prueba confirmada por el usuario.
+        // Solo se aplica automáticamente si nunca eligió un filtro manualmente.
+        if (isChronoCrossGame(gamePath) &&
+            !prefs.contains("ps1_diag_texture_filter") &&
+            !prefs.getBoolean("ps1_diag_alpha_filter", false)) {
+            diagnosticTextureFilter = 2 // BilinearBinAlpha
+            setDiagnosticGraphicsOptions(
+                diagnosticSoftwareRenderer,
+                diagnosticPGXP,
+                diagnosticPGXPDepthBuffer,
+                diagnosticSoftwareReadbacks,
+                diagnosticTextureFilter
+            )
+        }
+
         // La preferencia de color pertenece a este juego. Cada título nuevo
         // empieza en OFF (predeterminado de SwanStation) si no tiene elección.
         val colorPrefs = getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE)
@@ -393,6 +409,18 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 txtScale.text = "${item.id.label} | Tamaño: ${(item.scale * 100).toInt()}%"
             }
         }
+    }
+
+    private fun isChronoCrossGame(path: String): Boolean {
+        val fileName = File(path).name.uppercase()
+        val serials = arrayOf(
+            "SLPM-87395", "SLPM-87396",
+            "SLPS-02364", "SLPS-02365",
+            "SLPS-02777", "SLPS-02778",
+            "SLPS-91464", "SLPS-91465",
+            "SLUS-01041", "SLUS-01080"
+        )
+        return fileName.contains("CHRONO CROSS") || serials.any { fileName.contains(it) }
     }
 
     private fun colorPreferenceKey(path: String): String {
