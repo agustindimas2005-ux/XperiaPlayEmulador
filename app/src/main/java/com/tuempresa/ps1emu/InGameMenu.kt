@@ -39,8 +39,8 @@ object InGameMenu {
         initialDiagnosticPGXP: Boolean,
         initialDiagnosticPGXPDepthBuffer: Boolean,
         initialDiagnosticSoftwareReadbacks: Boolean,
-        initialDiagnosticAlphaEdgeFilter: Boolean,
-        onDiagnosticGraphicsChanged: (Boolean, Boolean, Boolean, Boolean, Boolean) -> Unit,
+        initialDiagnosticTextureFilter: Int,
+        onDiagnosticGraphicsChanged: (Boolean, Boolean, Boolean, Boolean, Int) -> Unit,
         onColorDepthChanged: (Int) -> Unit,
         initialInternalResolutionScale: Int,
         onInternalResolutionScaleChanged: (Int) -> Unit,
@@ -386,11 +386,33 @@ object InGameMenu {
                             initialDiagnosticSoftwareReadbacks,
                             "Ejecuta una ruta software paralela para lecturas de VRAM y efectos de framebuffer. REQUIERE reiniciar el core."
                         )
-                        val alpha = addToggle(
-                            "Filtro bilineal sin mezcla de bordes (BinAlpha)",
-                            initialDiagnosticAlphaEdgeFilter,
-                            "No es un interruptor global de transparencia: prueba el filtrado de texturas que evita mezclar los bordes alfa."
+                        val textureFilterNames = arrayOf(
+                            "Nearest-Neighbor — sin suavizado",
+                            "Bilinear — suavizado bilineal",
+                            "Bilinear BinAlpha — sin mezcla de bordes",
+                            "JINC2 — suavizado avanzado",
+                            "JINC2 BinAlpha — avanzado sin mezcla de bordes",
+                            "xBR — realce de contornos",
+                            "xBR BinAlpha — contornos sin mezcla de bordes"
                         )
+                        var selectedTextureFilter = initialDiagnosticTextureFilter.coerceIn(0, 6)
+                        val textureFilterButton = Button(activity).apply {
+                            text = "Filtro de texturas 3D: " + textureFilterNames[selectedTextureFilter]
+                            textSize = 13f
+                        }
+                        root.addView(textureFilterButton)
+                        addNote("SwanStation aplica este filtro a texturas de objetos 3D en el renderizador por hardware. El core fijado no expone un filtro 2D independiente.")
+                        textureFilterButton.setOnClickListener {
+                            AlertDialog.Builder(activity)
+                                .setTitle("Filtro de texturas 3D")
+                                .setSingleChoiceItems(textureFilterNames, selectedTextureFilter) { dialog, selected ->
+                                    selectedTextureFilter = selected
+                                    textureFilterButton.text = "Filtro de texturas 3D: " + textureFilterNames[selected]
+                                    dialog.dismiss()
+                                }
+                                .setNegativeButton("Cancelar", null)
+                                .show()
+                        }
 
                         AlertDialog.Builder(activity)
                             .setTitle("Diagnóstico de gráficos")
@@ -401,7 +423,7 @@ object InGameMenu {
                                     pgxp.isChecked,
                                     depth.isChecked,
                                     readbacks.isChecked,
-                                    alpha.isChecked
+                                    selectedTextureFilter
                                 )
                                 onHideBars()
                             }
