@@ -37,6 +37,8 @@ object InGameMenu {
         initialColorDepth: Int,
         initialTextureFilter: Int,
         onTextureFilterChanged: (Int) -> Unit,
+        initialSpriteTextureFilter: Int,
+        onSpriteTextureFilterChanged: (Int) -> Unit,
         onColorDepthChanged: (Int) -> Unit,
         initialInternalResolutionScale: Int,
         onInternalResolutionScaleChanged: (Int) -> Unit,
@@ -96,7 +98,7 @@ object InGameMenu {
             "💾 Guardar Estado Rápido",
             "📂 Cargar Estado Rápido",
             "🔁 Reiniciar Juego",
-            "🎨 Filtros de texturas",
+            "🎨 Filtrado independiente 3D / Sprites 2D",
         )
 
         val dialog = AlertDialog.Builder(activity)
@@ -345,18 +347,32 @@ object InGameMenu {
                             "xBR — Realce de contornos",
                             "xBR BinAlpha — xBR sin mezcla de bordes alfa"
                         )
-                        val selectedTextureFilter = initialTextureFilter.coerceIn(0, 6)
+                        val targets = arrayOf(
+                            "Filtrado de texturas 3D",
+                            "Filtrado de texturas de Sprites 2D"
+                        )
                         AlertDialog.Builder(activity)
-                            .setTitle("Filtros de texturas")
-                            .setSingleChoiceItems(textureFilterNames, selectedTextureFilter) { dialog, selected ->
-                                onTextureFilterChanged(selected)
-                                Toast.makeText(
-                                    activity,
-                                    "Filtro de texturas: ${textureFilterNames[selected]}",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                                dialog.dismiss()
-                                onHideBars()
+                            .setTitle("Filtrado de texturas")
+                            .setItems(targets) { _, target ->
+                                val current = if (target == 0) initialTextureFilter else initialSpriteTextureFilter
+                                AlertDialog.Builder(activity)
+                                    .setTitle(targets[target])
+                                    .setSingleChoiceItems(textureFilterNames, current.coerceIn(0, 6)) { dialog, selected ->
+                                        if (target == 0) {
+                                            onTextureFilterChanged(selected)
+                                        } else {
+                                            onSpriteTextureFilterChanged(selected)
+                                        }
+                                        Toast.makeText(
+                                            activity,
+                                            "${targets[target]}: ${textureFilterNames[selected]}",
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        dialog.dismiss()
+                                        onHideBars()
+                                    }
+                                    .setNegativeButton("Cancelar") { dialog, _ -> dialog.dismiss(); onHideBars() }
+                                    .show()
                             }
                             .setNegativeButton("Cancelar") { dialog, _ -> dialog.dismiss(); onHideBars() }
                             .show()
