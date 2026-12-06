@@ -140,7 +140,7 @@ static inline void audioResetQueue() {
     for (auto& f : audioEq) f.z1L=f.z2L=f.z1R=f.z2R=0.0f;
 }
 
-// El core PCSX-ReARMed no debe recibir un lote parcialmente aceptado:
+// El frontend de audio mantiene lotes completos para evitar cortes:
 // su snd_feed actual ignora el retorno del callback. Aceptamos el lote
 // completo o ninguno, evitando cortar una tanda por la mitad.
 static inline size_t audioPushSamples(const int16_t* data, size_t frames) {
