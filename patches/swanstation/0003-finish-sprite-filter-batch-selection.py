@@ -56,13 +56,9 @@ replace_once("src/core/gpu_hw.cpp", line_marker, line_new)
 def replace_all(path, old, new):
     p = ROOT / path
     source = p.read_text()
-    if new in source:
-        return
     count = source.count(old)
     if count == 0:
-        # Accept an already-correct implementation, but fail loudly if neither
-        # form exists so a future upstream source change cannot silently skip it.
-        if "TextureFilterRequiresDualSourceBlend(m_sprite_texture_filtering)" in source:
+        if new in source:
             return
         raise RuntimeError(f"Expected dual-source fallback marker not found in {path}")
     p.write_text(source.replace(old, new))
