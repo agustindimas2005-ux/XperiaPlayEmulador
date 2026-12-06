@@ -43,7 +43,7 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
     }
 
     fun resetToDefaultPositions(w: Float = width.toFloat(), h: Float = height.toFloat(), loadSaved: Boolean = false) {
-        val prefs = context.getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE)
         val s = 0.7f + (prefs.getInt("btn_scale", 60) / 100f)
         val defs = listOf(
             ControlItem(ControlId.L1, w * 0.08f, h * 0.10f, s), ControlItem(ControlId.R1, w * 0.92f, h * 0.10f, s),
@@ -104,7 +104,7 @@ class GamepadOverlayView @JvmOverloads constructor(context: Context, attrs: Attr
     }
 
     fun saveLayout() {
-        val ed = context.getSharedPreferences("XperiaEmuPrefs", Context.MODE_PRIVATE).edit()
+        val ed = context.getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE).edit()
         for (it in items) { ed.putFloat("gp_x_${it.id.name}", it.cx); ed.putFloat("gp_y_${it.id.name}", it.cy); ed.putFloat("gp_s_${it.id.name}", it.scale) }
         ed.apply()
     }
