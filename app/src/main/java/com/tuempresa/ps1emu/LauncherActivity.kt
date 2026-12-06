@@ -89,7 +89,7 @@ class LauncherActivity : AppCompatActivity() {
                     is String -> editor.putString(key, value)
                     is Set<*> -> {
                         @Suppress("UNCHECKED_CAST")
-                        editor.putStringSet(key, value as Set<String>)
+                        editor.putStringSet(key, (value as Set<String>).toMutableSet())
                     }
                 }
             }
