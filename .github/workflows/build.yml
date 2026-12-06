@@ -68,6 +68,8 @@ jobs:
           # Port puntual de la ruta de actualización de GPU: al cambiar
           # resolución en caliente, el core debe reconstruir framebuffer/VRAM.
           git apply "$GITHUB_WORKSPACE/patches/swanstation/0001-rebuild-gpu-resources-on-hot-resolution-change.patch"
+          # Chrono Cross compatibility: disable True Color for its framebuffer effects.
+          git apply "$GITHUB_WORKSPACE/patches/swanstation/0002-chrono-cross-native-color-compatibility.patch"
           # Android Bionic incorpora pthread y no ofrece librt independiente.
           sed -i 's/ -lrt//g; s/ -lpthread//g' Makefile.libretro
           make -f Makefile.libretro -j2 platform=unix CPU_ARCH=aarch64 \
