@@ -1,140 +1,68 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://android.com"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#061938"
-    android:orientation="horizontal"
-    android:padding="20dp">
+    android:gravity="center"
+    android:orientation="vertical"
+    android:padding="24dp">
 
-    <!-- Columna Izquierda: Modo PS1 Classics -->
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:background="#0A2552"
-        android:orientation="vertical"
-        android:padding="16dp"
-        android:layout_marginEnd="10dp">
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:text="PLAYSTATION 1"
+        android:textColor="#00CCFF"
+        android:textSize="24sp"
+        android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="PLAYSTATION 1 CLASSICS"
-            android:textColor="#00CCFF"
-            android:textSize="17sp"
-            android:textStyle="bold" />
+    <TextView
+        android:id="@+id/txt_status_ps1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="20dp"
+        android:gravity="center"
+        android:text="BIOS: Sin cargar | Juego: Ninguno"
+        android:textColor="#B0D4FF"
+        android:textSize="14sp" />
 
-        <TextView
-            android:id="@+id/txt_status_ps1"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="12dp"
-            android:text="BIOS: Sin cargar  |  Juego: Ninguno"
-            android:textColor="#B0D4FF"
-            android:textSize="12sp" />
+    <Button
+        android:id="@+id/btn_select_bios"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginBottom="10dp"
+        android:backgroundTint="#134B96"
+        android:text="1. Seleccionar BIOS PS1 (.bin)"
+        android:textAllCaps="false"
+        android:textColor="#FFFFFF" />
 
-        <Button
-            android:id="@+id/btn_select_bios"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginBottom="8dp"
-            android:backgroundTint="#134B96"
-            android:text="1. Seleccionar BIOS PS1 (.bin)"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+    <Button
+        android:id="@+id/btn_select_game"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginBottom="18dp"
+        android:backgroundTint="#0D3B7A"
+        android:text="2. Seleccionar juego (.chd / .bin / .cue / .pbp)"
+        android:textAllCaps="false"
+        android:textColor="#FFFFFF" />
 
-        <Button
-            android:id="@+id/btn_select_game"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginBottom="12dp"
-            android:backgroundTint="#0D3B7A"
-            android:text="2. Cargar Juego (.chd / .bin / .iso)"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
+    <Button
+        android:id="@+id/btn_launch_ps1"
+        android:layout_width="match_parent"
+        android:layout_height="58dp"
+        android:backgroundTint="#0099FF"
+        android:text="▶ INICIAR JUEGO PS1"
+        android:textColor="#FFFFFF"
+        android:textSize="16sp"
+        android:textStyle="bold" />
 
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <Button
-            android:id="@+id/btn_launch_ps1"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:backgroundTint="#0099FF"
-            android:text="▶ INICIAR JUEGO PS1"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-    </LinearLayout>
-
-    <!-- Columna Derecha: Modo Xperia Play Android 2.3 -->
-    <LinearLayout
-        android:layout_width="0dp"
-        android:layout_height="match_parent"
-        android:layout_weight="1"
-        android:background="#0A2552"
-        android:orientation="vertical"
-        android:padding="16dp"
-        android:layout_marginStart="10dp">
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="XPERIA PLAY (ANDROID 2.3)"
-            android:textColor="#44EE88"
-            android:textSize="17sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/txt_status_xperia"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:layout_marginBottom="12dp"
-            android:text="Sistema: No seleccionado"
-            android:textColor="#B0D4FF"
-            android:textSize="12sp" />
-
-        <Button
-            android:id="@+id/btn_select_system"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:layout_marginBottom="8dp"
-            android:backgroundTint="#136B46"
-            android:text="3. Cargar Sistema Android 2.3 (.img)"
-            android:textAllCaps="false"
-            android:textColor="#FFFFFF"
-            android:textSize="13sp" />
-
-        <Button
-            android:id="@+id/btn_launch_xperia"
-            android:layout_width="match_parent"
-            android:layout_height="52dp"
-            android:backgroundTint="#00AA55"
-            android:text="▶ ARRANCAR XPERIA PLAY OS"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1" />
-
-        <Button
-            android:id="@+id/btn_developer"
-            android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:backgroundTint="#061938"
-            android:text="ℹ Desarrollador"
-            android:textAllCaps="false"
-            android:textColor="#00CCFF"
-            android:textSize="13sp" />
-    </LinearLayout>
-
+    <Button
+        android:id="@+id/btn_developer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:backgroundTint="#0A2552"
+        android:text="Acerca del desarrollador"
+        android:textAllCaps="false"
+        android:textColor="#B0D4FF" />
 </LinearLayout>
