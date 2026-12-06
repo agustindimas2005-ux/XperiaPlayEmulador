@@ -83,7 +83,7 @@ object InGameMenu {
                 "📱 Pantalla Completa (Cubrir Cámara/Notch): NO"
             },
 
-            "🎨 Ajustes de color: ${colorDepth}-bit",
+            "🎨 Ajustes de color: " + (if (colorDepth == 0) "OFF" else "${colorDepth}-bit"),
 
             "✨ Resolución interna: " + (if (internalResolutionScale == 1) "Original (1X)" else "${internalResolutionScale}X"),
 
