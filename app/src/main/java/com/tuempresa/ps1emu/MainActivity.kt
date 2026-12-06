@@ -48,6 +48,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     external fun setAnalogMode(enabled: Boolean)
     external fun getAnalogMode(): Boolean
     external fun setPS1ColorDepth(depth: Int)
+    external fun setDiagnosticGraphicsOptions(softwareRenderer: Boolean, pgxp: Boolean, pgxpDepthBuffer: Boolean, softwareReadbacks: Boolean, alphaEdgeFilter: Boolean)
     external fun setInternalResolutionScale(scale: Int)
     external fun setShaderFlags(flags: Int)
     external fun setAspectRatioMode(mode: Int)
@@ -72,6 +73,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
     private var vibrateEnabled = false
     private var analogEnabled = true
     private var ps1ColorDepth = 0
+    private var diagnosticSoftwareRenderer = false
+    private var diagnosticPGXP = false
+    private var diagnosticPGXPDepthBuffer = false
+    private var diagnosticSoftwareReadbacks = false
+    private var diagnosticAlphaEdgeFilter = false
     private var internalResolutionScale = 1
     private var shaderFlags = 0
     private var aspectRatioMode = 0
@@ -111,6 +117,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
         audioEqGains = FloatArray(5) { index -> prefs.getFloat("ps1_audio_eq_$index", 0f).coerceIn(-12f, 12f) }
         audioLimiterEnabled = prefs.getBoolean("ps1_audio_limiter", true)
+        diagnosticSoftwareRenderer = prefs.getBoolean("ps1_diag_software_renderer", false)
+        diagnosticPGXP = prefs.getBoolean("ps1_diag_pgxp", false)
+        diagnosticPGXPDepthBuffer = prefs.getBoolean("ps1_diag_pgxp_depth", false)
+        diagnosticSoftwareReadbacks = prefs.getBoolean("ps1_diag_readbacks", false)
+        diagnosticAlphaEdgeFilter = prefs.getBoolean("ps1_diag_alpha_filter", false)
 
         // Configurar opciones antes de iniciar el core.
         setInternalResolutionScale(internalResolutionScale)
@@ -118,6 +129,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         setAspectRatioMode(aspectRatioMode)
         audioEqGains.forEachIndexed { index, gain -> setAudioEqBand(index, gain) }
         setAudioLimiterEnabled(audioLimiterEnabled)
+        setDiagnosticGraphicsOptions(diagnosticSoftwareRenderer, diagnosticPGXP, diagnosticPGXPDepthBuffer, diagnosticSoftwareReadbacks, diagnosticAlphaEdgeFilter)
 
         InGameMenu.applyNotchMode(
             this,
@@ -208,6 +220,43 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 },
 
                 initialColorDepth = ps1ColorDepth,
+                initialDiagnosticSoftwareRenderer = diagnosticSoftwareRenderer,
+                initialDiagnosticPGXP = diagnosticPGXP,
+                initialDiagnosticPGXPDepthBuffer = diagnosticPGXPDepthBuffer,
+                initialDiagnosticSoftwareReadbacks = diagnosticSoftwareReadbacks,
+                initialDiagnosticAlphaEdgeFilter = diagnosticAlphaEdgeFilter,
+                onDiagnosticGraphicsChanged = { software, pgxp, depth, readbacks, alphaFilter ->
+                    val rendererNeedsRestart = software != diagnosticSoftwareRenderer
+                    val readbacksNeedRestart = readbacks != diagnosticSoftwareReadbacks
+                    diagnosticSoftwareRenderer = software
+                    diagnosticPGXP = pgxp
+                    diagnosticPGXPDepthBuffer = depth
+                    diagnosticSoftwareReadbacks = readbacks
+                    diagnosticAlphaEdgeFilter = alphaFilter
+                    getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE).edit()
+                        .putBoolean("ps1_diag_software_renderer", software)
+                        .putBoolean("ps1_diag_pgxp", pgxp)
+                        .putBoolean("ps1_diag_pgxp_depth", depth)
+                        .putBoolean("ps1_diag_readbacks", readbacks)
+                        .putBoolean("ps1_diag_alpha_filter", alphaFilter)
+                        .apply()
+                    setDiagnosticGraphicsOptions(software, pgxp, depth, readbacks, alphaFilter)
+                    if (rendererNeedsRestart || readbacksNeedRestart) {
+                        AlertDialog.Builder(this)
+                            .setTitle("Reinicio necesario")
+                            .setMessage("El cambio de renderizador o de lecturas VRAM necesita recargar el core. ¿Reiniciar ahora para aplicar todas las opciones?")
+                            .setPositiveButton("Reiniciar ahora") { _, _ ->
+                                val accepted = requestGameReset()
+                                Toast.makeText(this, if (accepted) "Aplicando opciones y reiniciando…" else "No se pudo solicitar el reinicio.", Toast.LENGTH_LONG).show()
+                            }
+                            .setNegativeButton("Después") { _, _ ->
+                                Toast.makeText(this, "Opciones guardadas. El renderizador/readbacks se aplicarán al reiniciar el juego.", Toast.LENGTH_LONG).show()
+                            }
+                            .show()
+                    } else {
+                        Toast.makeText(this, "PGXP y filtro actualizados. Comprueba el resultado en el juego.", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onColorDepthChanged = { depth ->
                     ps1ColorDepth = depth
                     setPS1ColorDepth(depth)
