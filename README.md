@@ -6,9 +6,15 @@ La rama experimental `ps1-swanstation-clean-rebuild` conserva las funciones de i
 
 La fuente de SwanStation se fija y compila desde el repositorio oficial de Libretro durante GitHub Actions.
 
-
 ## Nueva migración experimental
 
-La rama `duckstation-gplv3-rebuild` inicia la sustitución completa de SwanStation/Libretro por DuckStation basado en su último código GPLv3. Conserva la interfaz Android PS1 existente y documenta el contrato de integración nativa. El núcleo todavía no está integrado ni se ha generado un APK con DuckStation.
+La rama `duckstation-gplv3-rebuild` inicia la sustitución de SwanStation/Libretro por DuckStation GPLv3, conservando la interfaz Android existente.
 
-Consulta [docs/DUCKSTATION_GPLV3_MIGRATION.md](docs/DUCKSTATION_GPLV3_MIGRATION.md) para ver la fuente fijada, arquitectura, fases y condiciones de prueba.
+La arquitectura elegida combina el **host Android nativo histórico de 2021** (JNI, superficie, entrada y audio) con el **núcleo GPLv3 de 2024**. El host antiguo se usará como referencia y deberá portarse a las APIs de 2024; no se copiará como si fuera directamente compatible. Los dos commits de origen están fijados y documentados.
+
+- [Arquitectura híbrida Android 2021 + núcleo 2024](docs/DUCKSTATION_HYBRID_ANDROID_ARCHITECTURE.md)
+- [Migración GPLv3 y fases](docs/DUCKSTATION_GPLV3_MIGRATION.md)
+- [Auditoría del host Android](docs/ANDROID_HOST_PORTING_AUDIT.md)
+- [Bloqueadores y criterios de aceptación del APK](docs/ANDROID_BUILD_BLOCKERS_AND_ACCEPTANCE.md)
+
+**Estado:** arquitectura seleccionada; host todavía no portado, core todavía no enlazado y APK DuckStation todavía no generado. No instalar el APK de la interfaz actual creyendo que ya ejecuta DuckStation.
