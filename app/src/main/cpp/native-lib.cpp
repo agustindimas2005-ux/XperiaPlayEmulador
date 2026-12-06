@@ -270,11 +270,12 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_UseSoftwareRendererForReadbacks") == 0) {
-            // Corrige efectos de framebuffer y texturas corruptas en juegos
-            // que leen VRAM mientras se usa el renderizador OpenGL por hardware.
-            // El core aplica esta opción al inicializar el motor.
-            var->value = "true";
-            return true;
+            // DuckStation/SwanStation usan false como valor predeterminado.
+            // No forzar el renderizador software paralelo para lecturas VRAM:
+            // dejar que el core aplique su default (false), salvo que en el futuro
+            // se implemente una excepción específica y justificada por juego.
+            var->value = nullptr;
+            return false;
         }
         if (strcmp(var->key, "swanstation_GPU_ResolutionScale") == 0) {
             static thread_local char scaleValue[2];
