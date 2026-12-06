@@ -79,6 +79,112 @@ replace_once(
   }"""
 )
 
+# Match DuckStation's sprite classifier: it must only classify the polygon.
+# The previous adaptation also shifted UVs for reversed triangle mappings,
+# which is not part of IsPossibleSpritePolygon upstream and can move sampled
+# texels. Flipped-quad UV correction remains in its dedicated helper above.
+replace_once(
+    "src/core/gpu_hw.h",
+    """  bool ClassifySpritePolygon(BatchVertex* vertices, uint32_t num_vertices) const;""",
+    """  bool ClassifySpritePolygon(const BatchVertex* vertices) const;"""
+)
+replace_once(
+    "src/core/gpu_hw.cpp",
+    """bool GPU_HW::ClassifySpritePolygon(BatchVertex* vertices, uint32_t num_vertices) const
+{
+  const float abx = vertices[1].x - vertices[0].x;
+  const float aby = vertices[1].y - vertices[0].y;
+  const float bcx = vertices[2].x - vertices[1].x;
+  const float bcy = vertices[2].y - vertices[1].y;
+  const float cax = vertices[0].x - vertices[2].x;
+  const float cay = vertices[0].y - vertices[2].y;
+
+  const float dudx = -aby * static_cast<float>(vertices[2].u) - bcy * static_cast<float>(vertices[0].u) -
+                     cay * static_cast<float>(vertices[1].u);
+  const float dvdx = -aby * static_cast<float>(vertices[2].v) - bcy * static_cast<float>(vertices[0].v) -
+                     cay * static_cast<float>(vertices[1].v);
+  const float dudy = +abx * static_cast<float>(vertices[2].u) + bcx * static_cast<float>(vertices[0].u) +
+                     cax * static_cast<float>(vertices[1].u);
+  const float dvdy = +abx * static_cast<float>(vertices[2].v) + bcx * static_cast<float>(vertices[0].v) +
+                     cax * static_cast<float>(vertices[1].v);
+  const float area = bcx * cay - bcy * cax;
+  const int32_t tex_area =
+    (static_cast<int32_t>(vertices[1].u) - static_cast<int32_t>(vertices[0].u)) *
+      (static_cast<int32_t>(vertices[2].v) - static_cast<int32_t>(vertices[0].v)) -
+    (static_cast<int32_t>(vertices[2].u) - static_cast<int32_t>(vertices[0].u)) *
+      (static_cast<int32_t>(vertices[1].v) - static_cast<int32_t>(vertices[0].v));
+
+  // Degenerate primitives inherit the current batch classification.
+  if (area == 0.0f || tex_area == 0)
+    return m_batch.sprite_mode;
+
+  const float rcp_area = 1.0f / area;
+  const float dudx_area = dudx * rcp_area;
+  const float dudy_area = dudy * rcp_area;
+  const float dvdx_area = dvdx * rcp_area;
+  const float dvdy_area = dvdy * rcp_area;
+  const bool neg_dudx = dudx_area < 0.0f;
+  const bool neg_dudy = dudy_area < 0.0f;
+  const bool neg_dvdx = dvdx_area < 0.0f;
+  const bool neg_dvdy = dvdy_area < 0.0f;
+  const bool zero_dudx = dudx_area == 0.0f;
+  const bool zero_dudy = dudy_area == 0.0f;
+  const bool zero_dvdx = dvdx_area == 0.0f;
+  const bool zero_dvdy = dvdy_area == 0.0f;
+
+  // Preserve nearest-neighbour texel coverage for sprites whose UVs run backwards.
+  if ((neg_dudx && zero_dudy) || (neg_dudy && zero_dudx))
+  {
+    for (uint32_t i = 0; i < num_vertices; i++)
+      vertices[i].u++;
+  }
+  if ((neg_dvdx && zero_dvdy) || (neg_dvdy && zero_dvdx))
+  {
+    for (uint32_t i = 0; i < num_vertices; i++)
+      vertices[i].v++;
+  }
+
+  // Axis-aligned UV derivatives identify flat 2D sprite polygons.
+  return zero_dudy && zero_dvdx;
+}""",
+    """bool GPU_HW::ClassifySpritePolygon(const BatchVertex* vertices) const
+{
+  const float abx = vertices[1].x - vertices[0].x;
+  const float aby = vertices[1].y - vertices[0].y;
+  const float bcx = vertices[2].x - vertices[1].x;
+  const float bcy = vertices[2].y - vertices[1].y;
+  const float cax = vertices[0].x - vertices[2].x;
+  const float cay = vertices[0].y - vertices[2].y;
+  const float dvdx = -aby * static_cast<float>(vertices[2].v) - bcy * static_cast<float>(vertices[0].v) -
+                     cay * static_cast<float>(vertices[1].v);
+  const float dudy = +abx * static_cast<float>(vertices[2].u) + bcx * static_cast<float>(vertices[0].u) +
+                     cax * static_cast<float>(vertices[1].u);
+  const float area = bcx * cay - bcy * cax;
+  const int32_t tex_area =
+    (static_cast<int32_t>(vertices[1].u) - static_cast<int32_t>(vertices[0].u)) *
+      (static_cast<int32_t>(vertices[2].v) - static_cast<int32_t>(vertices[0].v)) -
+    (static_cast<int32_t>(vertices[2].u) - static_cast<int32_t>(vertices[0].u)) *
+      (static_cast<int32_t>(vertices[1].v) - static_cast<int32_t>(vertices[0].v));
+
+  if (area == 0.0f || tex_area == 0)
+    return m_batch.sprite_mode;
+
+  const float rcp_area = 1.0f / area;
+  const bool zero_dudy = ((dudy * rcp_area) == 0.0f);
+  const bool zero_dvdx = ((dvdx * rcp_area) == 0.0f);
+  return (zero_dudy && zero_dvdx);
+}"""
+)
+replace_once(
+    "src/core/gpu_hw.cpp",
+    """      else if (textured && m_allow_sprite_mode)
+        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data(), num_vertices));
+      else if (!textured)
+        SetBatchSpriteMode(false);""",
+    """      else if (m_allow_sprite_mode)
+        SetBatchSpriteMode((pgxp && !is_3d) || ClassifySpritePolygon(vertices.data()));"""
+)
+
 # Untextured polygons and lines must leave sprite mode before their batch is submitted.
 replace_once(
     "src/core/gpu_hw.cpp",
