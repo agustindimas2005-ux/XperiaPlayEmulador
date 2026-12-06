@@ -26,6 +26,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
+import java.security.MessageDigest
 
 class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
@@ -70,7 +71,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
     private var vibrateEnabled = false
     private var analogEnabled = true
-    private var ps1ColorDepth = 24
+    private var ps1ColorDepth = 0
     private var internalResolutionScale = 1
     private var shaderFlags = 0
     private var aspectRatioMode = 0
@@ -105,14 +106,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 .apply()
         }
         analogEnabled = prefs.getBoolean("ps1_analog", false)
-        // Migrar la preferencia antigua y conservar la elección del usuario.
-        // Si nunca eligió profundidad, el valor inicial es True Color de 24 bits.
-        if (!prefs.contains("ps1_color_depth")) {
-            val migratedDepth = if (prefs.getBoolean("ps1_rgb32", true)) 24 else 16
-            prefs.edit().putInt("ps1_color_depth", migratedDepth).apply()
-        }
-        ps1ColorDepth = prefs.getInt("ps1_color_depth", 24)
-            .let { if (it == 16 || it == 24 || it == 32) it else 24 }
         internalResolutionScale = prefs.getInt("ps1_internal_resolution_scale", if (prefs.getBoolean("ps1_enhanced_resolution_2x", false)) 2 else 1).coerceIn(1, 5)
         shaderFlags = prefs.getInt("ps1_shader_flags", if (prefs.getBoolean("ps1_fxaa", false)) 1 else 0)
         aspectRatioMode = prefs.getInt("ps1_aspect_ratio", 0).coerceIn(0, 2)
@@ -120,7 +113,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         audioLimiterEnabled = prefs.getBoolean("ps1_audio_limiter", true)
 
         // Configurar opciones antes de iniciar el core.
-        setPS1ColorDepth(ps1ColorDepth)
         setInternalResolutionScale(internalResolutionScale)
         setShaderFlags(shaderFlags)
         setAspectRatioMode(aspectRatioMode)
@@ -149,6 +141,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
 
         biosPath = intent.getStringExtra("BIOS_PATH") ?: ""
         gamePath = intent.getStringExtra("GAME_PATH") ?: ""
+
+        // La preferencia de color pertenece a este juego. Cada título nuevo
+        // empieza en OFF (predeterminado de SwanStation) si no tiene elección.
+        val colorPrefs = getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE)
+        ps1ColorDepth = colorPrefs.getInt(colorPreferenceKey(gamePath), 0)
+            .let { if (it == 0 || it == 16 || it == 24 || it == 32) it else 0 }
+        setPS1ColorDepth(ps1ColorDepth)
 
         findViewById<SurfaceView>(
             R.id.emulator_screen
@@ -213,7 +212,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                     ps1ColorDepth = depth
                     setPS1ColorDepth(depth)
                     getSharedPreferences("PS1EmuPrefs", Context.MODE_PRIVATE)
-                        .edit().putInt("ps1_color_depth", depth).apply()
+                        .edit().putInt(colorPreferenceKey(gamePath), depth).apply()
                 },
 
                 initialInternalResolutionScale = internalResolutionScale,
@@ -345,6 +344,14 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
                 txtScale.text = "${item.id.label} | Tamaño: ${(item.scale * 100).toInt()}%"
             }
         }
+    }
+
+    private fun colorPreferenceKey(path: String): String {
+        val identity = try { File(path).canonicalPath } catch (_: Exception) { path }
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(identity.toByteArray(Charsets.UTF_8))
+        val shortHash = digest.take(12).joinToString("") { "%02x".format(it) }
+        return "ps1_color_mode_$shortHash"
     }
 
     private fun quickStateFile(): File {
