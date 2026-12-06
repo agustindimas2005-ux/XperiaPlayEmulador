@@ -22,6 +22,13 @@ replace_once(
 )
 
 # Untextured polygons and lines must leave sprite mode before their batch is submitted.
+replace_once(
+    "src/core/gpu_hw.cpp",
+    """      if (rc.quad_polygon && m_resolution_scale > 1)
+        HandleFlippedQuadTextureCoordinates(vertices.data());""",
+    ""
+)
+
 polygon_marker = """      if (textured && m_allow_sprite_mode)
         SetBatchSpriteMode(ClassifySpritePolygon(vertices.data(), num_vertices));"""
 polygon_new = """      const bool is_3d = (vertices[0].w != vertices[1].w || vertices[0].w != vertices[2].w);
