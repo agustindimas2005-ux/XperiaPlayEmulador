@@ -26,6 +26,10 @@ jobs:
           git submodule update --init --recursive
           test "$(git rev-parse HEAD)" = "631f0fb31b809e0f889d7c551fe695788e39c1d3"
           git apply "$GITHUB_WORKSPACE/patches/swanstation/0001-rebuild-gpu-resources-on-hot-resolution-change.patch"
+          # Port real de filtrado 3D / sprites 2D, adaptado al renderizador SwanStation fijado.
+          base64 -d "$GITHUB_WORKSPACE/patches/swanstation/0002-independent-3d-2d-texture-filtering.patch.gz.b64" | gzip -dc > /tmp/sprite-filter.patch
+          git apply --check /tmp/sprite-filter.patch
+          git apply /tmp/sprite-filter.patch
 
       - name: Compilar core AArch64 para Android
         shell: bash
