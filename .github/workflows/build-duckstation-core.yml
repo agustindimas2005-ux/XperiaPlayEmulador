@@ -1,4 +1,5 @@
 name: Build DuckStation GPLv3 core (Android ARM64)
+# Pinned source validation and native core compilation; this is not yet the final APK build.
 
 on:
   workflow_dispatch:
