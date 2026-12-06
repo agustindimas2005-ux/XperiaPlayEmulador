@@ -1,0 +1,87 @@
+name: Build DuckStation GPLv3 core (Android ARM64)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "duckstation-gplv3-rebuild" ]
+    paths:
+      - ".github/workflows/build-duckstation-core.yml"
+      - "docs/DUCKSTATION_GPLV3_MIGRATION.md"
+
+permissions:
+  contents: read
+
+jobs:
+  build-core:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout frontend
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17 and Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android NDK and CMake
+        shell: bash
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;26.1.10909125" "cmake;3.22.1"
+
+      - name: Fetch exact final GPLv3 DuckStation source
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/StillJC/duckstation-gpl-archive.git duckstation
+          cd duckstation
+          git checkout 00634f68cc0fc187068c9df08a4ea3564938c60a
+          test "$(git rev-parse HEAD)" = "00634f68cc0fc187068c9df08a4ea3564938c60a"
+          grep -q "GNU GENERAL PUBLIC LICENSE" LICENSE
+          grep -q "Version 3" LICENSE
+          mkdir -p "$GITHUB_WORKSPACE/duckstation-build"
+          git rev-parse HEAD > "$GITHUB_WORKSPACE/duckstation-build/source-commit.txt"
+          cp LICENSE "$GITHUB_WORKSPACE/duckstation-build/DUCKSTATION-LICENSE-GPL-3.0.txt"
+          git archive --format=tar.gz --output="$GITHUB_WORKSPACE/duckstation-build/duckstation-gplv3-source.tar.gz" HEAD
+
+      - name: Configure DuckStation for Android ARM64
+        shell: bash
+        run: |
+          set -euo pipefail
+          NDK="$ANDROID_HOME/ndk/26.1.10909125"
+          cmake -S duckstation -B build-duckstation \
+            -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a \
+            -DANDROID_PLATFORM=android-29 \
+            -DANDROID_STL=c++_shared \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
+            -DBUILD_QT_FRONTEND=OFF \
+            -DBUILD_NOGUI_FRONTEND=OFF \
+            -DBUILD_REGTEST=OFF \
+            -DBUILD_TESTS=OFF \
+            -DENABLE_OPENGL=ON \
+            -DENABLE_VULKAN=OFF \
+            -DENABLE_X11=OFF \
+            -DENABLE_WAYLAND=OFF
+
+      - name: Compile DuckStation core and native dependencies
+        run: cmake --build build-duckstation --target core --parallel 2
+
+      - name: Verify ARM64 core output
+        shell: bash
+        run: |
+          set -euo pipefail
+          find build-duckstation -type f -name 'libcore.a' -print -quit | grep .
+          CORE="$(find build-duckstation -type f -name 'libcore.a' -print -quit)"
+          "$ANDROID_HOME/ndk/26.1.10909125/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar" t "$CORE" | head -n 5
+          cp "$CORE" duckstation-build/
+          printf 'Android ABI: arm64-v8a\nAndroid API: 29\n' > duckstation-build/build-target.txt
+
+      - name: Publish core and corresponding source
+        uses: actions/upload-artifact@v4
+        with:
+          name: DuckStation-GPLv3-Android-ARM64-Core
+          path: duckstation-build/
+          if-no-files-found: error
