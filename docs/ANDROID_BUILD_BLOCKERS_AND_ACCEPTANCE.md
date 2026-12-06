@@ -4,37 +4,47 @@ Fecha de auditoría: 2026-12-06.
 
 ## Resultado
 
-La rama `duckstation-gplv3-rebuild` todavía NO contiene una integración ejecutable de DuckStation ni un APK funcional. No se debe instalar ni presentar el APK de la interfaz existente como si ejecutara DuckStation.
+La arquitectura híbrida ya está fijada y se preparó un primer pipeline reproducible para compilar el **núcleo estático 2024** como ARM64 Android. Esto todavía NO es una integración ejecutable de DuckStation ni un APK funcional.
 
-La arquitectura híbrida ya fue seleccionada y fijada en [DUCKSTATION_HYBRID_ANDROID_ARCHITECTURE.md](DUCKSTATION_HYBRID_ANDROID_ARCHITECTURE.md):
+## Fuentes fijadas
+
 - Host Android histórico GPL-3.0: `gfhhhg/duckstation-android`, commit `dcc1e5d61355bca12574469aeb5624f093d2c1e0`, basado en el frontend upstream de 2021.
 - Núcleo GPLv3: `StillJC/duckstation-gpl-archive`, commit `00634f68cc0fc187068c9df08a4ea3564938c60a`.
+- vcpkg: commit `0e54c56a29db185d784a3afeb864b8ca822c1866`, con baseline fijado en `vcpkg.json`.
 
-## Bloqueadores verificados en el árbol actual
+## Trabajo de implementación guardado
 
-1. `MainActivity.kt` carga `native-lib`, pero al crear la superficie busca explícitamente `libswanstation.so` y llama a `startEmulatorCore(..., coreLibPath, ...)`.
-2. `native-lib.cpp` es un host Libretro: busca símbolos `retro_init`, `retro_set_environment`, `retro_run`, `retro_load_game`, `retro_serialize`, etc. El core DuckStation C++ no exporta esa ABI Libretro.
-3. `app/src/main/cpp/CMakeLists.txt` compila el host Libretro y el renderer GLES heredado; no compila ni enlaza los objetivos CMake `core`, `util` y `common` de DuckStation.
-4. El host Android de 2021 contiene JNI, `AndroidHostInterface`, hilo de emulación, EGL/superficie, entrada y audio OpenSL ES, pero sus APIs internas no coinciden necesariamente con las de 2024. Todavía no se ha portado.
-5. El workflow `.github/workflows/build-duckstation-core.yml` no construye un APK ni un `.so` Android enlazable. La configuración CMake del núcleo también tiene que resolverse: el módulo de dependencias solicita paquetes que normalmente se usan en escritorio, incluyendo SDL2 y DiscordRPC.
-6. El repositorio no contiene Gradle Wrapper. Un CI de APK debe instalar/seleccionar Gradle explícitamente o añadir un wrapper verificado.
-7. La configuración Android actual limita el APK a `arm64-v8a`, lo cual coincide con el Snapdragon 855 del dispositivo de destino.
+1. `scripts/prepare-duckstation-android.py` aplica cambios limitados al árbol de origen fijado: evita buscar SDL2, DiscordRPC, CURL y Libbacktrace en Android, y no añade Cubeb al build Android. No cambia el código del emulador.
+2. `vcpkg.json` declara dependencias nativas ARM64 Android: cpuinfo, FreeType, JPEG, PNG, lunasvg, WebP, SoundTouch DLL, zlib y zstd.
+3. `.github/workflows/build-duckstation-core.yml` instala NDK 26.1, vcpkg fijado, aplica los ajustes CMake, configura Android API 29 / arm64-v8a e intenta compilar el objetivo `core`.
+4. El artefacto esperado de ese workflow es `libcore.a` más la fuente y el script de preparación. Ese artefacto por sí solo no es instalable ni ejecuta juegos.
 
-## Próximos hitos de implementación
+## Bloqueadores todavía abiertos
 
-1. Auditar las APIs reales del core 2024 que reemplazarán las clases del host 2021.
-2. Crear el target CMake Android para `common`, `util` y `core`, condicionando correctamente dependencias de escritorio.
-3. Portar un host JNI mínimo: inicialización/cierre, hilo de emulación y EGL/ANativeWindow.
-4. Enlazar audio y controles; después conectar BIOS, juegos, memory cards y estados.
-5. Adaptar la actividad Kotlin y mapear los ajustes actuales a opciones reales.
-6. Compilar el APK ARM64 y probarlo en Android 10.
+1. `MainActivity.kt` sigue esperando `libswanstation.so` y el contrato Libretro antiguo.
+2. `native-lib.cpp` sigue implementando `retro_*`; DuckStation C++ no ofrece esa ABI.
+3. Todavía no se creó el host JNI 2024 ni el target compartido `duckstation-native`.
+4. El host Android de 2021 utiliza `CommonHostInterface` y otras clases de una arquitectura anterior que no existen con el mismo contrato en 2024. Se deben portar sus responsabilidades a las funciones globales `Host::` y APIs `System::` de 2024.
+5. El pipeline de core aún no ha sido confirmado por una ejecución CI exitosa. El uso de vcpkg y la resolución de paquetes son una configuración propuesta que debe probarse en Actions; no afirmar compilación hasta ver el resultado.
+6. No existe todavía un Gradle Wrapper verificado ni un workflow que enlace el core, el host JNI y produzca APK.
+7. Audio, EGL/ANativeWindow, controles, vibración, BIOS, juegos, tarjetas de memoria, guardados y los ajustes de la interfaz aún no están conectados al nuevo core.
 
-No borrar el host Libretro actual hasta que el nuevo target compile y supere pruebas básicas de arranque y presentación.
+## Próximos hitos obligatorios
+
+1. Obtener y corregir el primer resultado real de CI del target `core`.
+2. Crear el target `duckstation-native` y portar un host JNI mínimo: inicialización/cierre, hilo de emulación, configuración base y EGL/ANativeWindow.
+3. Conectar audio Android y controles.
+4. Portar la carga de BIOS/discos, memory cards, save states y ajustes.
+5. Adaptar la actividad Kotlin al contrato JNI nuevo sin perder la interfaz existente.
+6. Añadir Gradle/CI para generar APK ARM64.
+7. Probar el APK en Android 10 y verificar un juego real.
+
+No borrar ni reemplazar el host Libretro actual hasta que el nuevo target compile y supere pruebas de arranque y presentación.
 
 ## Criterio de aceptación
 
-Solo se marcará como compilado cuando una ejecución de CI termine correctamente, el artefacto APK exista y se verifique que contiene la biblioteca nativa DuckStation (no `libswanstation.so`). Solo se marcará como funcional después de probarlo en un dispositivo Android real. La compilación del frontend por sí sola o un `libcore.a` aislado no cumplen ese criterio.
+Solo se marcará como compilado el core cuando Actions termine correctamente y publique `libcore.a`. Solo se marcará como APK cuando exista un artefacto APK que contenga la biblioteca JNI DuckStation (no `libswanstation.so`). Solo se marcará como funcional después de probar BIOS, juego, vídeo, audio, controles y guardado en un dispositivo Android real.
 
 ## Protección de ramas
 
-Todo este trabajo debe permanecer en `duckstation-gplv3-rebuild`. La rama `stable-build-167` debe permanecer intacta.
+Todo el trabajo permanece en `duckstation-gplv3-rebuild`. La rama `stable-build-167` debe permanecer intacta.
