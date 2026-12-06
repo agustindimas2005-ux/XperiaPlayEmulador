@@ -350,7 +350,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback {
         val identity = try { File(path).canonicalPath } catch (_: Exception) { path }
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(identity.toByteArray(Charsets.UTF_8))
-        val shortHash = digest.take(12).joinToString("") { "%02x".format(it) }
+        val shortHash = digest.take(12).joinToString("") { "%02x".format(it.toInt() and 0xff) }
         return "ps1_color_mode_$shortHash"
     }
 
