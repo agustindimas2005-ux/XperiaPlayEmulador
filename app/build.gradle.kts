@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.tuempresa.xperiaplayemu"
+    namespace = "com.tuempresa.ps1emu"
     compileSdk = 34
 
     defaultConfig {
