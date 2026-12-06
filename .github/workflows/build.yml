@@ -75,22 +75,26 @@ jobs:
           from pathlib import Path
           source = Path("src/libretro/libretro_game_settings.cpp")
           data = source.read_text()
-          needle = "gs->dma_max_slice_ticks = 100;"
-          if data.count(needle) != 1:
-              raise SystemExit(f"Se esperaba una única coincidencia para Chrono Cross; encontradas: {data.count(needle)}")
-          lines = data.splitlines(keepends=True)
-          for index, line in enumerate(lines):
-              if needle in line:
-                  indent = line[:len(line) - len(line.lstrip())]
-                  insertion = (
-                      indent + "// Chrono Cross: preserve native color for framebuffer-based soft shadows.\n"
-                      + indent + "gs->AddTrait(GameSettings::Trait::DisableTrueColor);\n"
-                  )
-                  lines.insert(index, insertion)
-                  break
-          source.write_text("".join(lines))
-          if "gs->AddTrait(GameSettings::Trait::DisableTrueColor);" not in source.read_text():
-              raise SystemExit("No se pudo verificar el ajuste de Chrono Cross")
+          marker = 'if (   game_code == "SLPM-87395" /* Chrono Cross'
+          if data.count(marker) != 1:
+              raise SystemExit(f"No se encontró de forma única el bloque de Chrono Cross: {data.count(marker)}")
+          start = data.index(marker)
+          target = "gs->dma_max_slice_ticks = 100;"
+          pos = data.find(target, start)
+          block_end = data.find("\\n  }", start)
+          if pos < 0 or block_end < 0 or pos > block_end:
+              raise SystemExit("No se pudo identificar el cuerpo del bloque Chrono Cross")
+          setting = "    gs->AddTrait(GameSettings::Trait::DisableTrueColor);\\n"
+          if setting.strip() in data[start:block_end]:
+              raise SystemExit("El ajuste de Chrono Cross ya estaba aplicado")
+          data = data[:pos] + setting + data[pos:]
+          source.write_text(data)
+          verified = source.read_text()
+          start = verified.index(marker)
+          block_end = verified.index("\\n  }", start)
+          if "gs->AddTrait(GameSettings::Trait::DisableTrueColor);" not in verified[start:block_end]:
+              raise SystemExit("La verificación del ajuste específico de Chrono Cross falló")
+          print("Chrono Cross: ajuste específico aplicado y verificado.")
           PY
           # Android Bionic incorpora pthread y no ofrece librt independiente.
           sed -i 's/ -lrt//g; s/ -lpthread//g' Makefile.libretro
