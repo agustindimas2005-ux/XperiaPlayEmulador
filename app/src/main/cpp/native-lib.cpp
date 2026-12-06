@@ -103,7 +103,8 @@ static std::atomic<bool> isRunning(false);
 static std::atomic<bool> analogModeEnabled(true);
 static std::atomic<bool> activeAnalogMode(true);
 static std::atomic<bool> analogModeApplied(false);
-static std::atomic<int> ps1ColorDepth{24};
+// 0=OFF (SwanStation default), 16=PS1 15-bit output, 24=True Color, 32=XRGB8888.
+static std::atomic<int> ps1ColorDepth{0};
 static std::atomic<int> internalResolutionScale{1};
 static retro_hw_render_callback hwRenderCallback{};
 static std::atomic<bool> hwRenderActive{false};
@@ -235,7 +236,13 @@ static bool core_environment(unsigned cmd, void *data) {
 
     // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
     if (baseCmd == 10 && data) {
-        pixelFormat = *static_cast<unsigned*>(data);
+        auto* requestedFormat = static_cast<unsigned*>(data);
+        const int colorMode = ps1ColorDepth.load(std::memory_order_relaxed);
+        // 16-bit PS1 output: Libretro RETRO_PIXEL_FORMAT_0RGB1555.
+        // OFF leaves the format requested by SwanStation untouched.
+        if (colorMode == 16)
+            *requestedFormat = 0;
+        pixelFormat = *requestedFormat;
         return true;
     }
 
@@ -254,7 +261,8 @@ static bool core_environment(unsigned cmd, void *data) {
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_TrueColor") == 0) {
-            var->value = ps1ColorDepth.load(std::memory_order_relaxed) == 16 ? "false" : "true";
+            const int colorMode = ps1ColorDepth.load(std::memory_order_relaxed);
+            var->value = (colorMode == 24 || colorMode == 32) ? "true" : "false";
             return true;
         }
         if (strcmp(var->key, "swanstation_GPU_UseSoftwareRendererForReadbacks") == 0) {
@@ -590,11 +598,11 @@ Java_com_tuempresa_ps1emu_MainActivity_setAspectRatioMode(JNIEnv*, jobject, jint
 }
 
 // ---------------------------------------------------------
-// JNI: PROFUNDIDAD DE COLOR PS1
-// 16-bit = color PS1 estándar con dithering.
-// 24-bit = True Color (8 bits por canal).
-// 32-bit = salida XRGB8888 (24 RGB + 8 bits de relleno); SwanStation
-// mantiene la misma precisión RGB visible que el modo 24-bit.
+// JNI: MODO DE COLOR PS1
+// 0=OFF: no forzar True Color; conserva el valor predeterminado de SwanStation.
+// 16-bit: True Color apagado y salida Libretro 0RGB1555.
+// 24-bit: True Color (8 bits por canal), transportado en XRGB8888.
+// 32-bit: salida XRGB8888; el core comparte la precisión RGB de 24-bit.
 // ---------------------------------------------------------
 
 extern "C"
@@ -602,7 +610,7 @@ JNIEXPORT void JNICALL
 Java_com_tuempresa_ps1emu_MainActivity_setPS1ColorDepth(
     JNIEnv*, jobject, jint depth
 ) {
-    const int accepted = (depth == 16 || depth == 24 || depth == 32) ? depth : 24;
+    const int accepted = (depth == 0 || depth == 16 || depth == 24 || depth == 32) ? depth : 0;
     ps1ColorDepth.store(accepted, std::memory_order_relaxed);
     varUpdated.store(true, std::memory_order_release);
 }
