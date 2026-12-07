@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Apply narrowly-scoped Android-only build-system adjustments to the pinned GPLv3 source."""
+# SoundTouch source retrieval is pinned and SHA-256 verified by the Android build workflow.
 from pathlib import Path
 import sys
 
