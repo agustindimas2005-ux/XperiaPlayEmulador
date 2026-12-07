@@ -47,7 +47,43 @@ jobs:
           git clone https://github.com/microsoft/vcpkg.git "$RUNNER_TEMP/vcpkg"
           git -C "$RUNNER_TEMP/vcpkg" checkout 0e54c56a29db185d784a3afeb864b8ca822c1866
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
-          "$RUNNER_TEMP/vcpkg/vcpkg" install --triplet arm64-android --host-triplet x64-linux
+
+          # Codeberg's SoundTouch archive endpoint has been returning HTTP 503.
+          # Fetch the same upstream 2.4.1 release from the official SoundTouch
+          # distribution host, verify its published SHA-256, then let vcpkg
+          # verify the computed SHA-512 while building the unchanged port.
+          mkdir -p "$RUNNER_TEMP/soundtouch-source" "$RUNNER_TEMP/vcpkg-overlays"
+          curl --fail --location --retry 5 --retry-all-errors \
+            https://www.surina.net/soundtouch/soundtouch-2.4.1.tar.gz \
+            --output "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz"
+          echo "e07abf20ce8f95850c280132e1f61ad400fc1f4011b7fac698a503de6aab6733  $RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | sha256sum --check
+          SOUND_TOUCH_SHA512="$(sha512sum "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | cut -d ' ' -f 1)"
+          echo "SOUNDTOUCH_SHA512=$SOUND_TOUCH_SHA512" >> "$GITHUB_ENV"
+
+          cp -a "$RUNNER_TEMP/vcpkg/ports/soundtouch" "$RUNNER_TEMP/vcpkg-overlays/soundtouch"
+          python3 - "$RUNNER_TEMP/vcpkg-overlays/soundtouch/portfile.cmake" <<'PY'
+          from pathlib import Path
+          import sys
+          path = Path(sys.argv[1])
+          data = path.read_text()
+          start = data.index("vcpkg_from_github(")
+          end = data.index("\n\nvcpkg_check_features", start)
+          replacement = """vcpkg_download_distfile(
+              ARCHIVE
+              URLS "https://www.surina.net/soundtouch/soundtouch-2.4.1.tar.gz"
+              FILENAME "soundtouch-2.4.1.tar.gz"
+              SHA512 "$ENV{SOUNDTOUCH_SHA512}"
+          )
+          vcpkg_extract_source_archive(
+              SOURCE_PATH
+              ARCHIVE "${ARCHIVE}"
+              PATCHES
+                  fix-install-includes.patch
+          )"""
+          path.write_text(data[:start] + replacement + data[end:])
+          PY
+
+          "$RUNNER_TEMP/vcpkg/vcpkg" install --triplet arm64-android --host-triplet x64-linux --overlay-ports="$RUNNER_TEMP/vcpkg-overlays"
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
           echo "VCPKG_INSTALLED_DIR=$GITHUB_WORKSPACE/vcpkg_installed" >> "$GITHUB_ENV"
 
