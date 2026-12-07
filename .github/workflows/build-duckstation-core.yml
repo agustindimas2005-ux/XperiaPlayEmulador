@@ -77,7 +77,7 @@ jobs:
             -DANDROID_PLATFORM=android-29 \
             -DANDROID_STL=c++_shared \
             -DZstd_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
-            -DZstd_LIBRARY="$VCPKG_ROOT/installed/arm64-android/lib/libzstd.a" \
+            -DZstd_LIBRARY_RELEASE="$VCPKG_ROOT/installed/arm64-android/lib/libzstd.a" \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_STANDARD=20 \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
