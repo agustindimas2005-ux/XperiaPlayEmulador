@@ -57,8 +57,9 @@ jobs:
             https://www.surina.net/soundtouch/soundtouch-2.4.1.tar.gz \
             --output "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz"
           echo "e07abf20ce8f95850c280132e1f61ad400fc1f4011b7fac698a503de6aab6733  $RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | sha256sum --check
-          SOUND_TOUCH_SHA512="$(sha512sum "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | cut -d ' ' -f 1)"
+          export SOUND_TOUCH_SHA512="$(sha512sum "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | cut -d ' ' -f 1)"
           echo "SOUNDTOUCH_SHA512=$SOUND_TOUCH_SHA512" >> "$GITHUB_ENV"
+          test "${#SOUND_TOUCH_SHA512}" -eq 128
 
           cp -a "$RUNNER_TEMP/vcpkg/ports/soundtouch" "$RUNNER_TEMP/vcpkg-overlays/soundtouch"
           python3 - "$RUNNER_TEMP/vcpkg-overlays/soundtouch/portfile.cmake" <<'PY'
