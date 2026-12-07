@@ -1,5 +1,6 @@
 name: Build DuckStation GPLv3 core (Android ARM64)
 # This validates/builds the 2024 static core only; it does not claim to build the Android host or APK.
+# Android dependency compatibility patches are applied by scripts/prepare-duckstation-android.py.
 
 on:
   workflow_dispatch:
