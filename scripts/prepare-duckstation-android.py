@@ -190,6 +190,21 @@ replace_all(
     "std::to_string(static_cast<int>(status))",
 )
 
+# Android disables both Media Foundation and FFmpeg capture backends, so the
+# initializer lists below are empty and C++ class-template argument deduction
+# cannot infer std::array's element type. Spell out the element type and the
+# enum-derived extent; std::array<T, 0> is valid and preserves MaxCount semantics.
+replace_once(
+    root / "src/util/media_capture.cpp",
+    "static constexpr const std::array s_backend_names = {",
+    "static constexpr std::array<const char*, static_cast<size_t>(MediaCaptureBackend::MaxCount)> s_backend_names = {",
+)
+replace_once(
+    root / "src/util/media_capture.cpp",
+    "static constexpr const std::array s_backend_display_names = {",
+    "static constexpr std::array<const char*, static_cast<size_t>(MediaCaptureBackend::MaxCount)> s_backend_display_names = {",
+)
+
 replace_once(
     root / "src/util/audio_stream.h",
     "  void* m_soundtouch = nullptr;",
