@@ -68,6 +68,8 @@ jobs:
         run: |
           set -euo pipefail
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
+          PNG_LIBRARY="$(find "$VCPKG_ROOT/installed/arm64-android/lib" -maxdepth 1 -type f \\( -name "libpng*.a" -o -name "libpng*.so" \\) -print -quit)"
+          test -n "$PNG_LIBRARY"
           cmake -S duckstation -B build-duckstation \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
             -DVCPKG_TARGET_TRIPLET=arm64-android \
@@ -80,6 +82,9 @@ jobs:
             -DZstd_LIBRARY_RELEASE="$VCPKG_ROOT/installed/arm64-android/lib/libzstd.a" \
             -DWebP_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
             -DWebP_LIBRARY="$VCPKG_ROOT/installed/arm64-android/lib/libwebp.a" \
+            -DPNG_PNG_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
+            -DPNG_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
+            -DPNG_LIBRARY="$PNG_LIBRARY" \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_STANDARD=20 \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
