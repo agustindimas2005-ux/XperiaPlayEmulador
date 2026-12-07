@@ -36,6 +36,15 @@ replace_once(
     "find_package(lunasvg CONFIG REQUIRED)",
 )
 
+# DuckStation's desktop build expects SoundTouchDLL, but Android uses the
+# static SoundTouch library (vcpkg intentionally disables the DLL feature).
+# Provide the expected target name as an alias to the real static target.
+replace_once(
+    deps,
+    "find_package(SoundTouch 2.3.3 REQUIRED)",
+    "find_package(SoundTouch 2.3.3 REQUIRED)\\nif(TARGET SoundTouch::SoundTouch AND NOT TARGET SoundTouch::SoundTouchDLL)\\n  add_library(SoundTouch::SoundTouchDLL ALIAS SoundTouch::SoundTouch)\\nendif()",
+)
+
 replace_once(
     deps,
     "find_package(SDL2 2.30.6 REQUIRED)\n",
