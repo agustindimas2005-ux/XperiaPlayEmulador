@@ -42,6 +42,36 @@ replace_once(
     "#elif !defined(__APPLE__) && !defined(__ANDROID__)\n",
 )
 
+
+# This archived DuckStation revision has eight LOGLEVEL values, but its Android
+# log-priority table contains ten entries from a later revision. Keep the table
+# aligned with LOGLEVEL_COUNT so Clang accepts the Android build.
+replace_once(
+    root / "src/common/log.cpp",
+    """  static constexpr int logPriority[LOGLEVEL_COUNT] = {
+    ANDROID_LOG_INFO,  // NONE
+    ANDROID_LOG_ERROR, // ERROR
+    ANDROID_LOG_WARN,  // WARNING
+    ANDROID_LOG_INFO,  // PERF
+    ANDROID_LOG_INFO,  // INFO
+    ANDROID_LOG_INFO,  // VERBOSE
+    ANDROID_LOG_DEBUG, // DEV
+    ANDROID_LOG_DEBUG, // PROFILE
+    ANDROID_LOG_DEBUG, // DEBUG
+    ANDROID_LOG_DEBUG, // TRACE
+  };""",
+    """  static constexpr int logPriority[LOGLEVEL_COUNT] = {
+    ANDROID_LOG_INFO,  // NONE
+    ANDROID_LOG_ERROR, // ERROR
+    ANDROID_LOG_WARN,  // WARNING
+    ANDROID_LOG_INFO,  // INFO
+    ANDROID_LOG_INFO,  // VERBOSE
+    ANDROID_LOG_DEBUG, // DEV
+    ANDROID_LOG_DEBUG, // DEBUG
+    ANDROID_LOG_DEBUG, // TRACE
+  };""",
+)
+
 replace_once(
     root / "dep/imgui/include/imconfig.h",
     "#define IMGUI_ENABLE_FREETYPE_LUNASVG\n",
