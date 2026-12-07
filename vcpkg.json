@@ -11,6 +11,8 @@
     "libwebp",
     "soundtouch",
     "zlib",
-    "zstd"
+    "zstd",
+    "shaderc",
+    "spirv-cross"
   ]
 }
