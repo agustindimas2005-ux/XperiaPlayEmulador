@@ -14,6 +14,14 @@ def replace_once(path: Path, old: str, new: str) -> None:
         raise SystemExit(f"Expected exactly one match in {path}: {old[:90]!r}; found {count}")
     path.write_text(data.replace(old, new))
 
+# The pinned upstream helper predates Android as a first-class platform.
+# NDK sets CMAKE_SYSTEM_NAME=Android and ANDROID=TRUE; accept it explicitly.
+replace_once(
+    root / "CMakeModules/DuckStationUtils.cmake",
+    '\telseif(BSD)\n\t\tmessage(STATUS "Building for *BSD.")\n\telse()',
+    '\telseif(BSD)\n\t\tmessage(STATUS "Building for *BSD.")\n\telseif(ANDROID)\n\t\tmessage(STATUS "Building for Android.")\n\telse()',
+)
+
 replace_once(
     deps,
     "find_package(SDL2 2.30.6 REQUIRED)\n",
