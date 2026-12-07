@@ -30,6 +30,15 @@ replace_once(
     '\tif(TARGET ${target})\n\t\tif(MSVC)\n\t\t\ttarget_compile_options(${target} PRIVATE "/W0")\n\t\telse()\n\t\t\ttarget_compile_options(${target} PRIVATE "-w")\n\t\tendif()\n\tendif()',
 )
 
+# Android vcpkg lunasvg 3.x no longer ships the legacy lunasvg_c.h API used by
+# this pinned Dear ImGui SVG-font adapter. SVG-in-OpenType rendering is not
+# required by the Android core build; regular FreeType font rendering remains enabled.
+replace_once(
+    root / "dep/imgui/include/imconfig.h",
+    "#define IMGUI_ENABLE_FREETYPE_LUNASVG\n",
+    "// #define IMGUI_ENABLE_FREETYPE_LUNASVG (disabled for Android: legacy lunasvg_c.h API)\n",
+)
+
 replace_once(
     deps,
     "find_package(lunasvg 2.4.1 REQUIRED)",
