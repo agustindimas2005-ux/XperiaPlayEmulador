@@ -131,7 +131,7 @@ replace_once(
 # C DLL wrapper header. Use the upstream C++ SoundTouch API on Android instead.
 replace_once(
     root / "src/util/audio_stream.cpp",
-    '#include "soundtouch/SoundTouchDLL.h"\\n',
+    '#include "soundtouch/SoundTouchDLL.h"\n',
     '',
 )
 for old, new in [
