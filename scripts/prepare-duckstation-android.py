@@ -38,8 +38,8 @@ replace_once(
 # this avoids pulling desktop libbacktrace APIs into the mobile build.
 replace_once(
     root / "src/common/crash_handler.cpp",
-    "#elif !defined(__APPLE__)\\n",
-    "#elif !defined(__APPLE__) && !defined(__ANDROID__)\\n",
+    "#elif !defined(__APPLE__)\n",
+    "#elif !defined(__APPLE__) && !defined(__ANDROID__)\n",
 )
 
 replace_once(
