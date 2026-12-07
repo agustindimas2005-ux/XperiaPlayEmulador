@@ -118,4 +118,37 @@ replace_once(
     "add_subdirectory(cubeb EXCLUDE_FROM_ALL)\n",
     "if(NOT ANDROID)\n  add_subdirectory(cubeb EXCLUDE_FROM_ALL)\nendif()\n",
 )
-print("Applied Android-only dependency guards to pinned DuckStation source.")
+
+# The Android vcpkg SoundTouch port is static and does not install the legacy
+# C DLL wrapper header. Use the upstream C++ SoundTouch API on Android instead.
+replace_once(
+    root / "src/util/audio_stream.cpp",
+    '#include "soundtouch/SoundTouchDLL.h"\\n',
+    '',
+)
+for old, new in [
+    ("soundtouch_clear(m_soundtouch);", "m_soundtouch->clear();"),
+    ("soundtouch_setTempo(m_soundtouch, m_nominal_rate);", "m_soundtouch->setTempo(m_nominal_rate);"),
+    ("soundtouch_setRate(m_soundtouch, tempo);", "m_soundtouch->setRate(tempo);"),
+    ("soundtouch_setTempo(m_soundtouch, tempo);", "m_soundtouch->setTempo(tempo);"),
+    ("m_soundtouch = soundtouch_createInstance();", "m_soundtouch = new soundtouch::SoundTouch();"),
+    ("soundtouch_setSampleRate(m_soundtouch, m_sample_rate);", "m_soundtouch->setSampleRate(m_sample_rate);"),
+    ("soundtouch_setChannels(m_soundtouch, m_output_channels);", "m_soundtouch->setChannels(m_output_channels);"),
+    ("soundtouch_setSetting(m_soundtouch, SETTING_USE_QUICKSEEK, m_parameters.stretch_use_quickseek);", "m_soundtouch->setSetting(SETTING_USE_QUICKSEEK, m_parameters.stretch_use_quickseek);"),
+    ("soundtouch_setSetting(m_soundtouch, SETTING_USE_AA_FILTER, m_parameters.stretch_use_aa_filter);", "m_soundtouch->setSetting(SETTING_USE_AA_FILTER, m_parameters.stretch_use_aa_filter);"),
+    ("soundtouch_setSetting(m_soundtouch, SETTING_SEQUENCE_MS, m_parameters.stretch_sequence_length_ms);", "m_soundtouch->setSetting(SETTING_SEQUENCE_MS, m_parameters.stretch_sequence_length_ms);"),
+    ("soundtouch_setSetting(m_soundtouch, SETTING_SEEKWINDOW_MS, m_parameters.stretch_seekwindow_ms);", "m_soundtouch->setSetting(SETTING_SEEKWINDOW_MS, m_parameters.stretch_seekwindow_ms);"),
+    ("soundtouch_setSetting(m_soundtouch, SETTING_OVERLAP_MS, m_parameters.stretch_overlap_ms);", "m_soundtouch->setSetting(SETTING_OVERLAP_MS, m_parameters.stretch_overlap_ms);"),
+    ("soundtouch_destroyInstance(m_soundtouch);", "delete m_soundtouch;"),
+    ("soundtouch_putSamples(m_soundtouch, block, CHUNK_SIZE);", "m_soundtouch->putSamples(block, CHUNK_SIZE);"),
+    ("soundtouch_receiveSamples(m_soundtouch, m_float_buffer.get(), CHUNK_SIZE)", "m_soundtouch->receiveSamples(m_float_buffer.get(), CHUNK_SIZE)"),
+]:
+    replace_once(root / "src/util/audio_stream.cpp", old, new)
+
+replace_once(
+    root / "src/util/audio_stream.h",
+    "  void* m_soundtouch = nullptr;",
+    "  soundtouch::SoundTouch* m_soundtouch = nullptr;",
+)
+
+print("Applied Android-only dependency and SoundTouch API adjustments to pinned DuckStation source.")
