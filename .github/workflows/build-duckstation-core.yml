@@ -68,7 +68,7 @@ jobs:
         run: |
           set -euo pipefail
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
-          PNG_LIBRARY="$(find "$VCPKG_ROOT/installed/arm64-android/lib" -maxdepth 1 -type f \\( -name "libpng*.a" -o -name "libpng*.so" \\) -print -quit)"
+          PNG_LIBRARY="$(find "$VCPKG_ROOT/installed/arm64-android/lib" -maxdepth 1 -type f \( -name "libpng*.a" -o -name "libpng*.so" \) -print -quit)"
           test -n "$PNG_LIBRARY"
           cmake -S duckstation -B build-duckstation \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
