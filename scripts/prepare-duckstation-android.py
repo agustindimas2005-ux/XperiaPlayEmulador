@@ -182,6 +182,14 @@ replace_once(
     dyn_libs::shaderc_compile_options_set_generate_debug_info(options);""",
 )
 
+# Shaderc 2026.2 removed shaderc_compilation_status_to_string. Preserve useful
+# diagnostics by logging the numeric enum value instead of calling the removed API.
+replace_all(
+    root / "src/util/gpu_device.cpp",
+    "dyn_libs::shaderc_compilation_status_to_string(status)",
+    "std::to_string(static_cast<int>(status))",
+)
+
 replace_once(
     root / "src/util/audio_stream.h",
     "  void* m_soundtouch = nullptr;",
