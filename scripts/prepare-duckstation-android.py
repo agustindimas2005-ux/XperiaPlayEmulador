@@ -33,6 +33,15 @@ replace_once(
 # Android vcpkg lunasvg 3.x no longer ships the legacy lunasvg_c.h API used by
 # this pinned Dear ImGui SVG-font adapter. SVG-in-OpenType rendering is not
 # required by the Android core build; regular FreeType font rendering remains enabled.
+# Android has no libbacktrace package in the pinned NDK/vcpkg setup. Use the
+# source's existing minimal fallback crash-handler implementation on Android;
+# this avoids pulling desktop libbacktrace APIs into the mobile build.
+replace_once(
+    root / "src/common/crash_handler.cpp",
+    "#elif !defined(__APPLE__)\\n",
+    "#elif !defined(__APPLE__) && !defined(__ANDROID__)\\n",
+)
+
 replace_once(
     root / "dep/imgui/include/imconfig.h",
     "#define IMGUI_ENABLE_FREETYPE_LUNASVG\n",
