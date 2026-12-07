@@ -24,6 +24,12 @@ replace_once(
 
 replace_once(
     deps,
+    "find_package(lunasvg 2.4.1 REQUIRED)",
+    "find_package(lunasvg CONFIG REQUIRED)",
+)
+
+replace_once(
+    deps,
     "find_package(SDL2 2.30.6 REQUIRED)\n",
     "if(NOT ANDROID)\n  find_package(SDL2 2.30.6 REQUIRED)\nendif()\n",
 )
