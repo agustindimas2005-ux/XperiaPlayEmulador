@@ -46,6 +46,7 @@ jobs:
           "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
           "$RUNNER_TEMP/vcpkg/vcpkg" install --triplet arm64-android --host-triplet x64-linux
           echo "VCPKG_ROOT=$RUNNER_TEMP/vcpkg" >> "$GITHUB_ENV"
+          echo "VCPKG_INSTALLED_DIR=$GITHUB_WORKSPACE/vcpkg_installed" >> "$GITHUB_ENV"
 
       - name: Fetch and verify exact GPLv3 DuckStation source
         shell: bash
@@ -68,22 +69,26 @@ jobs:
         run: |
           set -euo pipefail
           NDK="$ANDROID_HOME/ndk/26.1.10909125"
-          PNG_LIBRARY="$(find "$VCPKG_ROOT/installed/arm64-android/lib" -maxdepth 1 -type f \( -name "libpng*.a" -o -name "libpng*.so" \) -print -quit)"
+          VCPKG_TRIPLET_DIR="$VCPKG_INSTALLED_DIR/arm64-android"
+          test -d "$VCPKG_TRIPLET_DIR/include"
+          test -d "$VCPKG_TRIPLET_DIR/lib"
+          PNG_LIBRARY="$(find "$VCPKG_TRIPLET_DIR/lib" -maxdepth 1 -type f \( -name "libpng*.a" -o -name "libpng*.so" \) -print -quit)"
           test -n "$PNG_LIBRARY"
           cmake -S duckstation -B build-duckstation \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_INSTALLED_DIR="$VCPKG_INSTALLED_DIR" \
             -DVCPKG_TARGET_TRIPLET=arm64-android \
             -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
             -DVCPKG_HOST_TRIPLET=x64-linux \
             -DANDROID_ABI=arm64-v8a \
             -DANDROID_PLATFORM=android-29 \
             -DANDROID_STL=c++_shared \
-            -DZstd_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
-            -DZstd_LIBRARY_RELEASE="$VCPKG_ROOT/installed/arm64-android/lib/libzstd.a" \
-            -DWebP_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
-            -DWebP_LIBRARY="$VCPKG_ROOT/installed/arm64-android/lib/libwebp.a" \
-            -DPNG_PNG_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
-            -DPNG_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
+            -DZstd_INCLUDE_DIR="$VCPKG_TRIPLET_DIR/include" \
+            -DZstd_LIBRARY_RELEASE="$VCPKG_TRIPLET_DIR/lib/libzstd.a" \
+            -DWebP_INCLUDE_DIR="$VCPKG_TRIPLET_DIR/include" \
+            -DWebP_LIBRARY="$VCPKG_TRIPLET_DIR/lib/libwebp.a" \
+            -DPNG_PNG_INCLUDE_DIR="$VCPKG_TRIPLET_DIR/include" \
+            -DPNG_INCLUDE_DIR="$VCPKG_TRIPLET_DIR/include" \
             -DPNG_LIBRARY="$PNG_LIBRARY" \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_STANDARD=20 \
