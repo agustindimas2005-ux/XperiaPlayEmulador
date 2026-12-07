@@ -42,7 +42,7 @@ replace_once(
 replace_once(
     deps,
     "find_package(SoundTouch 2.3.3 REQUIRED)",
-    "find_package(SoundTouch 2.3.3 REQUIRED)\\nif(TARGET SoundTouch::SoundTouch AND NOT TARGET SoundTouch::SoundTouchDLL)\\n  add_library(SoundTouch::SoundTouchDLL ALIAS SoundTouch::SoundTouch)\\nendif()",
+    "find_package(SoundTouch 2.3.3 REQUIRED)\nif(TARGET SoundTouch::SoundTouch AND NOT TARGET SoundTouch::SoundTouchDLL)\n  add_library(SoundTouch::SoundTouchDLL ALIAS SoundTouch::SoundTouch)\nendif()",
 )
 
 replace_once(
