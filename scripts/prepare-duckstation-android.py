@@ -163,6 +163,24 @@ replace_once(
     'target_include_directories(util PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")\nif(ANDROID AND VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)\n  target_include_directories(util PRIVATE "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include")\nendif()',
 )
 
+# vcpkg's pinned shaderc 2026.2 API differs from the older Shaderc API expected
+# by this archived DuckStation revision. The status-to-string helper is not
+# declared by shaderc 2026.2 and is not used by this source outside its loader
+# list, so do not declare/load it. Debug-info generation now takes only the
+# options handle; preserve the old enable condition and use the new signature.
+replace_once(
+    root / "src/util/gpu_device.cpp",
+    "  X(shaderc_compilation_status_to_string)                                                                              \\\n",
+    "",
+)
+replace_once(
+    root / "src/util/gpu_device.cpp",
+    """  dyn_libs::shaderc_compile_options_set_generate_debug_info(options, m_debug_device,
+                                                            m_debug_device && nonsemantic_debug_info);""",
+    """  if (m_debug_device)
+    dyn_libs::shaderc_compile_options_set_generate_debug_info(options);""",
+)
+
 replace_once(
     root / "src/util/audio_stream.h",
     "  void* m_soundtouch = nullptr;",
