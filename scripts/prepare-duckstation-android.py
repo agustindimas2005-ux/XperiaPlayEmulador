@@ -177,7 +177,8 @@ replace_once(
     root / "src/util/gpu_device.cpp",
     """  dyn_libs::shaderc_compile_options_set_generate_debug_info(options, m_debug_device,
                                                             m_debug_device && nonsemantic_debug_info);""",
-    """  if (m_debug_device)
+    """  (void)nonsemantic_debug_info; // Shaderc 2026.2 no longer exposes the non-semantic debug flag.
+  if (m_debug_device)
     dyn_libs::shaderc_compile_options_set_generate_debug_info(options);""",
 )
 
