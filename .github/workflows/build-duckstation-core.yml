@@ -78,6 +78,8 @@ jobs:
             -DANDROID_STL=c++_shared \
             -DZstd_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
             -DZstd_LIBRARY_RELEASE="$VCPKG_ROOT/installed/arm64-android/lib/libzstd.a" \
+            -DWebP_INCLUDE_DIR="$VCPKG_ROOT/installed/arm64-android/include" \
+            -DWebP_LIBRARY="$VCPKG_ROOT/installed/arm64-android/lib/libwebp.a" \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_CXX_STANDARD=20 \
             -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
