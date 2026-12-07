@@ -154,6 +154,15 @@ for old, new in [
 ]:
     replace_all(root / "src/util/audio_stream.cpp", old, new)
 
+# gpu_device.cpp includes Shaderc and SPIRV-Cross C headers even when Vulkan is disabled.
+# They are dynamically loaded only by Vulkan paths, so Android GLES builds need headers
+# but do not link these libraries. vcpkg supplies the headers for the ARM64 triplet.
+replace_once(
+    root / "src/util/CMakeLists.txt",
+    'target_include_directories(util PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")',
+    'target_include_directories(util PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")\\nif(ANDROID AND VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)\\n  target_include_directories(util PRIVATE "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include")\\nendif()',
+)
+
 replace_once(
     root / "src/util/audio_stream.h",
     "  void* m_soundtouch = nullptr;",
