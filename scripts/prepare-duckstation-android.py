@@ -14,6 +14,14 @@ def replace_once(path: Path, old: str, new: str) -> None:
         raise SystemExit(f"Expected exactly one match in {path}: {old[:90]!r}; found {count}")
     path.write_text(data.replace(old, new))
 
+
+def replace_all(path: Path, old: str, new: str) -> None:
+    data = path.read_text()
+    count = data.count(old)
+    if count < 1:
+        raise SystemExit(f"Expected at least one match in {path}: {old[:90]!r}")
+    path.write_text(data.replace(old, new))
+
 # The pinned upstream helper predates Android as a first-class platform.
 # NDK sets CMAKE_SYSTEM_NAME=Android and ANDROID=TRUE; accept it explicitly.
 replace_once(
@@ -143,7 +151,7 @@ for old, new in [
     ("soundtouch_putSamples(m_soundtouch, block, CHUNK_SIZE);", "m_soundtouch->putSamples(block, CHUNK_SIZE);"),
     ("soundtouch_receiveSamples(m_soundtouch, m_float_buffer.get(), CHUNK_SIZE)", "m_soundtouch->receiveSamples(m_float_buffer.get(), CHUNK_SIZE)"),
 ]:
-    replace_once(root / "src/util/audio_stream.cpp", old, new)
+    replace_all(root / "src/util/audio_stream.cpp", old, new)
 
 replace_once(
     root / "src/util/audio_stream.h",
