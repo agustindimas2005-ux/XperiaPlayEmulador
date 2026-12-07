@@ -138,6 +138,7 @@ for old, new in [
     ("soundtouch_clear(m_soundtouch);", "m_soundtouch->clear();"),
     ("soundtouch_setTempo(m_soundtouch, m_nominal_rate);", "m_soundtouch->setTempo(m_nominal_rate);"),
     ("soundtouch_setRate(m_soundtouch, tempo);", "m_soundtouch->setRate(tempo);"),
+    ("soundtouch_setRate(m_soundtouch, m_nominal_rate);", "m_soundtouch->setRate(m_nominal_rate);"),
     ("soundtouch_setTempo(m_soundtouch, tempo);", "m_soundtouch->setTempo(tempo);"),
     ("m_soundtouch = soundtouch_createInstance();", "m_soundtouch = new soundtouch::SoundTouch();"),
     ("soundtouch_setSampleRate(m_soundtouch, m_sample_rate);", "m_soundtouch->setSampleRate(m_sample_rate);"),
