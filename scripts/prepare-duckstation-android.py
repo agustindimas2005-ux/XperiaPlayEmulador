@@ -22,6 +22,14 @@ replace_once(
     '\telseif(BSD)\n\t\tmessage(STATUS "Building for *BSD.")\n\telseif(ANDROID)\n\t\tmessage(STATUS "Building for Android.")\n\telse()',
 )
 
+# Some optional dependencies (Cubeb/Speex) are intentionally omitted on Android.
+# Keep the shared warning helper safe for any target not built on this platform.
+replace_once(
+    root / "CMakeModules/DuckStationUtils.cmake",
+    '\tif(MSVC)\n\t\ttarget_compile_options(${target} PRIVATE "/W0")\n\telse()\n\t\ttarget_compile_options(${target} PRIVATE "-w")\n\tendif()',
+    '\tif(TARGET ${target})\n\t\tif(MSVC)\n\t\t\ttarget_compile_options(${target} PRIVATE "/W0")\n\t\telse()\n\t\t\ttarget_compile_options(${target} PRIVATE "-w")\n\t\tendif()\n\tendif()',
+)
+
 replace_once(
     deps,
     "find_package(lunasvg 2.4.1 REQUIRED)",
