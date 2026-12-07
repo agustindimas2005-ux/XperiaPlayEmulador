@@ -160,7 +160,7 @@ for old, new in [
 replace_once(
     root / "src/util/CMakeLists.txt",
     'target_include_directories(util PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")',
-    'target_include_directories(util PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")\\nif(ANDROID AND VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)\\n  target_include_directories(util PRIVATE "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include")\\nendif()',
+    'target_include_directories(util PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/..")\nif(ANDROID AND VCPKG_INSTALLED_DIR AND VCPKG_TARGET_TRIPLET)\n  target_include_directories(util PRIVATE "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/include")\nendif()',
 )
 
 replace_once(
