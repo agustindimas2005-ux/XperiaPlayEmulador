@@ -50,22 +50,23 @@ jobs:
 
           # Codeberg's SoundTouch archive endpoint has been returning HTTP 503.
           # Fetch the same upstream 2.4.1 release from the official SoundTouch
-          # distribution host, verify its published SHA-256, then let vcpkg
-          # verify the computed SHA-512 while building the unchanged port.
+          # distribution host, verify its published SHA-256, then pin the computed SHA-512 directly into the temporary overlay port.
           mkdir -p "$RUNNER_TEMP/soundtouch-source" "$RUNNER_TEMP/vcpkg-overlays"
           curl --fail --location --retry 5 --retry-all-errors \
             https://www.surina.net/soundtouch/soundtouch-2.4.1.tar.gz \
             --output "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz"
           echo "e07abf20ce8f95850c280132e1f61ad400fc1f4011b7fac698a503de6aab6733  $RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | sha256sum --check
-          export SOUND_TOUCH_SHA512="$(sha512sum "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | cut -d ' ' -f 1)"
-          echo "SOUNDTOUCH_SHA512=$SOUND_TOUCH_SHA512" >> "$GITHUB_ENV"
+          SOUND_TOUCH_SHA512="$(sha512sum "$RUNNER_TEMP/soundtouch-source/soundtouch-2.4.1.tar.gz" | cut -d ' ' -f 1)"
           test "${#SOUND_TOUCH_SHA512}" -eq 128
 
           cp -a "$RUNNER_TEMP/vcpkg/ports/soundtouch" "$RUNNER_TEMP/vcpkg-overlays/soundtouch"
-          python3 - "$RUNNER_TEMP/vcpkg-overlays/soundtouch/portfile.cmake" <<'PY'
+          python3 - "$RUNNER_TEMP/vcpkg-overlays/soundtouch/portfile.cmake" "$SOUND_TOUCH_SHA512" <<'PY'
           from pathlib import Path
           import sys
           path = Path(sys.argv[1])
+          sha512 = sys.argv[2]
+          if len(sha512) != 128 or any(ch not in '0123456789abcdef' for ch in sha512.lower()):
+              raise SystemExit('Invalid computed SoundTouch SHA-512')
           data = path.read_text()
           start = data.index("vcpkg_from_github(")
           end = data.index("\n\nvcpkg_check_features", start)
@@ -73,7 +74,7 @@ jobs:
               ARCHIVE
               URLS "https://www.surina.net/soundtouch/soundtouch-2.4.1.tar.gz"
               FILENAME "soundtouch-2.4.1.tar.gz"
-              SHA512 "$ENV{SOUNDTOUCH_SHA512}"
+              SHA512 "SOUNDTOUCH_SHA512_PLACEHOLDER"
           )
           vcpkg_extract_source_archive(
               SOURCE_PATH
@@ -81,6 +82,7 @@ jobs:
               PATCHES
                   fix-install-includes.patch
           )"""
+          replacement = replacement.replace("SOUNDTOUCH_SHA512_PLACEHOLDER", sha512)
           path.write_text(data[:start] + replacement + data[end:])
           PY
 
