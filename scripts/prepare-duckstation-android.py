@@ -217,7 +217,7 @@ replace_once(
 # expansion is already absent in this revision. Keep the separate Stretch fix.
 replace_once(
     root / "src/core/settings.cpp",
-    "  // No expansion due to license incompatibility.\\n  audio_expansion_mode = AudioExpansionMode::Disabled;\\n\\n",
+    "  // No expansion due to license incompatibility.\n  audio_expansion_mode = AudioExpansionMode::Disabled;\n\n",
     "",
 )
 
