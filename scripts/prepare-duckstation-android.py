@@ -212,6 +212,15 @@ replace_once(
     "  soundtouch::SoundTouch* m_soundtouch = nullptr;",
 )
 
+# This archived revision no longer declares AudioExpansionMode or the
+# audio_expansion_mode Settings member. Remove the stale Android-only assignment;
+# expansion is already absent in this revision. Keep the separate Stretch fix.
+replace_once(
+    root / "src/core/settings.cpp",
+    "  // No expansion due to license incompatibility.\\n  audio_expansion_mode = AudioExpansionMode::Disabled;\\n\\n",
+    "",
+)
+
 # The pinned Android branch references an Android EGL subclass which was omitted
 # from the GPL archive. Generate the platform implementation and compile it only
 # for Android, preserving the base EGL lifecycle and shared-context behavior.
