@@ -46,3 +46,15 @@ Esta decisión fija la arquitectura y los pins. **No significa que el host ya es
 ## Protección de ramas
 
 Todos los cambios se hacen exclusivamente en `duckstation-gplv3-rebuild`. La rama `stable-build-167` debe permanecer intacta.
+
+## Primer trabajo de plataforma (2026-12-09)
+
+Se añadió una base Android aislada en `app/src/main/cpp/duckstation_android_platform.{h,cpp}`:
+
+- Gestión con referencias fuertes de `ANativeWindow`, para que la ventana nativa no quede liberada mientras EGL la utiliza.
+- Dispatcher de tareas hacia el hilo CPU, con ejecución directa si ya se está en ese hilo y espera opcional para llamadas síncronas.
+- El dispatcher expone `Pump()`; el futuro bucle VM debe registrarse con `SetCPUThread()` y bombear tareas en ese mismo hilo.
+
+Se añadió `.github/workflows/build-android-app.yml` para compilar la aplicación y esta nueva capa con Android NDK/Gradle en cada cambio relevante.
+
+**Límite de este hito:** esta capa todavía no llama a `Host::RunOnCPUThread`, no crea el dispositivo GPU DuckStation, no arranca `SystemBootParameters` y Kotlin sigue usando `libswanstation.so`. El APK que produzca el workflow es solo una validación del frontend actual y de la compilación de la capa nativa; no es todavía un APK DuckStation. El siguiente paso es implementar y enlazar los callbacks globales `Host::` del commit 2024 y el bucle CPU real antes de cambiar la actividad Kotlin.
