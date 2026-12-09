@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(native-lib SHARED native-lib.cpp gles_renderer.cpp)
+add_library(native-lib SHARED\n    native-lib.cpp\n    gles_renderer.cpp\n    duckstation_android_platform.cpp\n    duckstation_android_platform.h\n)
 
 find_library(log-lib log)
 find_library(android-lib android)
