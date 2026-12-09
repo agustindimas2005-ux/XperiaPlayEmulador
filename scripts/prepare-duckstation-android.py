@@ -221,6 +221,120 @@ replace_once(
     "",
 )
 
+# This archive exposes media-capture APIs only on non-Android builds in system.h/settings.h,
+# but system.cpp still compiles their call sites and implementations. Keep the feature
+# disabled on Android consistently with those public declarations.
+replace_once(
+    root / "src/core/system.cpp",
+    """  if (parameters.start_media_capture)
+    StartMediaCapture({});""",
+    """#ifndef __ANDROID__
+  if (parameters.start_media_capture)
+    StartMediaCapture({});
+#endif""",
+)
+replace_once(
+    root / "src/core/system.cpp",
+    """  if (s_media_capture)
+    StopMediaCapture();
+
+  s_undo_load_state.reset();""",
+    """#ifndef __ANDROID__
+  if (s_media_capture)
+    StopMediaCapture();
+#endif
+
+  s_undo_load_state.reset();""",
+)
+replace_once(
+    root / "src/core/system.cpp",
+    """  // Kick off media capture early, might take a while.
+  if (s_media_capture && s_media_capture->IsCapturingVideo()) [[unlikely]]
+  {
+    if (s_media_capture->GetVideoFPS() != GetThrottleFrequency()) [[unlikely]]
+    {
+      const std::string next_capture_path = s_media_capture->GetNextCapturePath();
+      INFO_LOG("Video frame rate changed, switching to new capture file {}", Path::GetFileName(next_capture_path));
+
+      const bool was_capturing_audio = s_media_capture->IsCapturingAudio();
+      StopMediaCapture();
+      if (StartMediaCapture(std::move(next_capture_path), true, was_capturing_audio) &&
+          !g_gpu->SendDisplayToMediaCapture(s_media_capture.get())) [[unlikely]]
+      {
+        StopMediaCapture();
+      }
+    }
+    else
+    {
+      if (!g_gpu->SendDisplayToMediaCapture(s_media_capture.get())) [[unlikely]]
+        StopMediaCapture();
+    }
+  }""",
+    """#ifndef __ANDROID__
+  // Kick off media capture early, might take a while.
+  if (s_media_capture && s_media_capture->IsCapturingVideo()) [[unlikely]]
+  {
+    if (s_media_capture->GetVideoFPS() != GetThrottleFrequency()) [[unlikely]]
+    {
+      const std::string next_capture_path = s_media_capture->GetNextCapturePath();
+      INFO_LOG("Video frame rate changed, switching to new capture file {}", Path::GetFileName(next_capture_path));
+
+      const bool was_capturing_audio = s_media_capture->IsCapturingAudio();
+      StopMediaCapture();
+      if (StartMediaCapture(std::move(next_capture_path), true, was_capturing_audio) &&
+          !g_gpu->SendDisplayToMediaCapture(s_media_capture.get())) [[unlikely]]
+      {
+        StopMediaCapture();
+      }
+    }
+    else
+    {
+      if (!g_gpu->SendDisplayToMediaCapture(s_media_capture.get())) [[unlikely]]
+        StopMediaCapture();
+    }
+  }
+#endif""",
+)
+replace_once(
+    root / "src/core/system.cpp",
+    """static std::string_view GetCaptureTypeForMessage(bool capture_video, bool capture_audio)
+{
+  return capture_video ? (capture_audio ? TRANSLATE_SV("System", "capturing audio and video") :
+                                          TRANSLATE_SV("System", "capturing video")) :
+                         TRANSLATE_SV("System", "capturing audio");
+}
+
+MediaCapture* System::GetMediaCapture()""",
+    """#ifndef __ANDROID__
+static std::string_view GetCaptureTypeForMessage(bool capture_video, bool capture_audio)
+{
+  return capture_video ? (capture_audio ? TRANSLATE_SV("System", "capturing audio and video") :
+                                          TRANSLATE_SV("System", "capturing video")) :
+                         TRANSLATE_SV("System", "capturing audio");
+}
+
+MediaCapture* System::GetMediaCapture()""",
+)
+replace_once(
+    root / "src/core/system.cpp",
+    """  Host::OnMediaCaptureStopped();
+}
+
+std::string System::GetGameSaveStateFileName""",
+    """  Host::OnMediaCaptureStopped();
+}
+#endif // !__ANDROID__
+
+std::string System::GetGameSaveStateFileName""",
+)
+replace_once(
+    root / "src/core/system.cpp",
+    """  // Shorter because no confirm messages.
+  Error::SetStringView(error, "Missing SBI file.", "The selected game requires a SBI file to run properly.");""",
+    """  // Shorter because no confirm messages.
+  Error::SetStringFmt(error, "Missing SBI file. The selected game requires an SBI file to run properly.");""",
+)
+
 # The pinned Android branch references an Android EGL subclass which was omitted
 # from the GPL archive. Generate the platform implementation and compile it only
 # for Android, preserving the base EGL lifecycle and shared-context behavior.
