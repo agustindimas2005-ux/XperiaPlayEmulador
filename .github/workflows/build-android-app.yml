@@ -40,7 +40,9 @@ jobs:
           SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit)"
           test -n "$SDKMANAGER"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
-          set +o pipefail\n          yes | "$SDKMANAGER" --licenses\n          set -o pipefail
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses
+          set -o pipefail
           "$SDKMANAGER" --install "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
 
       - name: Build debug APK (existing frontend, compile validation only)
